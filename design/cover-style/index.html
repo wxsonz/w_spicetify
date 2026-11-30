@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cover-style kit</title>
+<style>
+  :root { --bg: #1d2021; --fg: #d4be98; --dim: #a19378; --line: #4a4740; --accent: #c1d041; --on-accent: #1d2021; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.5 "JetBrainsMono Nerd Font Mono", ui-monospace, monospace; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 2ch; padding: 6px 2ch; border-bottom: 1px solid var(--line); flex: none; }
+  header b { background: var(--accent); color: var(--on-accent); padding: 0 1ch; }
+  nav { display: flex; gap: 1ch; }
+  nav button { all: unset; cursor: pointer; padding: 0 1ch; border: 1px solid var(--line); color: var(--dim); }
+  nav button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  header span { color: var(--dim); }
+  iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
+</style>
+</head>
+<body>
+<header>
+  <b>COVER-STYLE</b>
+  <nav>
+    <button data-src="type.html" aria-pressed="true">type &amp; labels</button>
+    <button data-src="controls.html" aria-pressed="false">controls &amp; states</button>
+  </nav>
+  <span>★ = recommended · notes in type.md / controls.md</span>
+</header>
+<iframe id="view" src="type.html" title="gallery"></iframe>
+<script>
+  for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => {
+    document.getElementById("view").src = b.dataset.src;
+    for (const o of document.querySelectorAll("nav button")) o.setAttribute("aria-pressed", String(o === b));
+  });
+</script>
+</body>
+</html>
