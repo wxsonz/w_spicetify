@@ -660,7 +660,8 @@ ${dissolveCss}`;
     entityRamp();
     probeSoon();
   });
-  const queueScan = (n) => { if (n.nodeType === 1) pending.add(n); if (!scanTimer) scanTimer = later("scan", flush, 250); };
+  // elements only: a Text node swap (our own pane footers, every second and every scrolled frame) is not news
+  const queueScan = (n) => { if (n.nodeType !== 1) return; pending.add(n); if (!scanTimer) scanTimer = later("scan", flush, 250); };
   const rootEl = document.querySelector(".Root") ?? document.body;
   const mo = new MutationObserver(guard("mo", (ms) => { for (const m of ms) for (const n of m.addedNodes) queueScan(n); }, 600));
   mo.observe(rootEl, { childList: true, subtree: true });
@@ -684,13 +685,16 @@ ${dissolveCss}`;
   // Spotify's hover rules are read from its own stylesheets (hashed class names are used live, never stored): every
   // :hover / :focus-within rule that REVEALS something (opacity, visibility, display, width) becomes "play tui-dissolve-in
   // when it shows", and the host's [data-tui-leave] (one delegated pointer listener) holds the target while
-  // tui-dissolve-out plays. A target counts only if a probe finds it really hidden at rest. Hover HIGHLIGHTS (rows, cards,
-  // list items, menu items, library items) get a dithered background that steps through 16 coverage levels (only the
-  // background, never the text). Hover scale / rotate bumps are removed: no motion but dissolves.
+  // tui-dissolve-out plays. A target counts only if a probe finds it really hidden at rest. Hover scale / rotate bumps
+  // are removed: no motion but dissolves.
+  // Hover HIGHLIGHTS (rows, cards, list items, menu items, library items, Home's shortcut tiles): one colour, the
+  // selection colour, switched at once. A dithered dissolve here was measured as the theme's main hover cost (a keyframe
+  // animation on a background restyles and repaints on the main thread every frame; a sweep down a list keeps 2-3 rows
+  // animating): style 1.6 s vs 0.3 s and 9-16 vs 2 frames over 33 ms per 3 s sweep (design/perf-handoff.md).
   const HL_HOSTS = [
     '[data-testid="tracklist-row"]', ".main-trackList-trackListRow", '[data-encore-id="card"]', ".main-card-card",
     '[data-encore-id="listRow"]', '[role="menuitem"]', '#global-nav-bar #search-dropdown [role="option"]',
-    '#Desktop_LeftSidebar_Id [role="row"][aria-setsize]',
+    '#Desktop_LeftSidebar_Id [role="row"][aria-setsize]', ".view-homeShortcutsGrid-shortcut",
   ];
   // what the sheet walker cannot see: hosts that are not the hovered element's ancestor in the rule (:has), and things
   // Spotify reveals from script. [selector, declarations that show it]
@@ -703,9 +707,6 @@ ${dissolveCss}`;
     [".main-card-cardContainer:hover .main-card-PlayButtonContainer", "opacity: 1; transform: translateY(0)"],
     [".view-homeShortcutsGrid-shortcut:hover .view-homeShortcutsGrid-PlayButtonContainer", "opacity: 1"],
   ];
-  // Home's shortcut tiles: the page recolours itself on every hover there (Spotify's own restyle is already ~50 ms), so
-  // their highlight is the same colour but switches at once: an animation on top of that stutters
-  const HL_STATIC = [".view-homeShortcutsGrid-shortcut"];
   const BUMP_KILL = '[data-encore-id^="button"]:is(:hover, :active), .main-entityHeader-imageContainer:is(:hover, :active)';
   const NO_ON = ':not([aria-checked="true"])';
   const PSEUDO = /:is\(\s*(?::hover|:focus-within|\[data-hovered(?:="true")?\])(?:\s*,\s*(?::hover|:focus-within|\[data-hovered(?:="true")?\]))*\s*\)|:hover|:focus-within|\[data-hovered(?:="true")?\]/g;
@@ -797,7 +798,7 @@ ${dissolveCss}`;
     probeAt = performance.now(); probeDirty = false;
     let changed = false;
     for (const c of cands.values()) {
-      if (c.state === "yes") continue;
+      if (c.state === "yes" || c.state === "no") continue; // decided; a navigation resets "no" to "" (history listener)
       let els; try { els = document.querySelectorAll(c.target); } catch { c.state = "no"; continue; }
       if (!els.length) { c.state = ""; continue; }
       let hid = false, n = 0;
@@ -807,64 +808,37 @@ ${dissolveCss}`;
     }
     if (changed) applyDis();
   }
-  // ---- the highlight dissolve: 8×8 Bayer tiles of the selection colour, 16 coverage levels ----
-  const selColor = () => getComputedStyle(document.documentElement).getPropertyValue("--spice-highlight").trim() || "#555555";
-  const tileCache = new Map();
-  const tile = (k, fill) => { // k/16 of the 8×8 cell lit: one tiny repeating tile, not a full-size image
-    const key = `${k}|${fill}`;
-    if (!tileCache.has(key)) {
-      const d = LEVELS.filter(({ t }) => t < k / 16).map(({ x, y }) => `M${+(x * P).toFixed(3)} ${+(y * P).toFixed(3)}h${+P.toFixed(3)}v${+P.toFixed(3)}h-${+P.toFixed(3)}z`).join("");
-      tileCache.set(key, `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${+(8 * P).toFixed(3)}' height='${+(8 * P).toFixed(3)}'><path fill='${fill}' d='${d}'/></svg>`)}")`);
-    }
-    return tileCache.get(key);
-  };
-  const HL_STEPS = 4; // coverage steps of the highlight dissolve (each is one restyle of the host: fewer = cheaper on a busy page)
-  const HL_FRAMES = (dir, fill) => Array.from({ length: HL_STEPS }, (_, i) => {
-    const k = (dir === "in" ? i + 1 : HL_STEPS - 1 - i) * 16 / HL_STEPS; // coverage in sixteenths
-    const body = k >= 16 ? "--tui-hl: var(--tui-sel); --tui-hli: none;" : k <= 0 ? "--tui-hl: transparent; --tui-hli: none;" : `--tui-hl: transparent; --tui-hli: ${tile(k, fill)};`;
-    return `${+(i * 100 / HL_STEPS).toFixed(3)}% { ${body} animation-timing-function: steps(1, end); }`;
-  }).join("\n");
   let disKey = "";
   function applyDis() {
-    const fill = selColor();
     const yes = [...cands.values()].filter((c) => c.state === "yes");
     // a target inside another target of the same host (play container → its button) is masked with the outer one only
     for (const c of yes) c.nested = yes.some((o) => o !== c && o.host === c.host && o.el0 && c.el0 && o.el0 !== c.el0 && o.el0.contains(c.el0));
-    const key = `${fill}|${HL_STEPS}|${yes.map((c) => c.inSel + (c.nested ? "n" : "")).join("\n")}|${kills.size}|${P}`;
+    const key = `${yes.map((c) => c.inSel + (c.nested ? "n" : "")).join("\n")}|${kills.size}`;
     if (key === disKey) return;
     disKey = key;
     const HLS = HL_HOSTS.map((h) => `${h}:hover`).join(",\n");
-    const HLS_ALL = [...HL_HOSTS, ...HL_STATIC].map((h) => `${h}:hover`).join(",\n");
-    const HLO = HL_HOSTS.map((h) => `${h}[data-tui-leave]`).join(",\n");
     const MASK = "-webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;";
     const kill = [...kills, BUMP_KILL].filter(okSel);
-    // (registered, not inheriting: animating them restyles the one element, not everything inside it; initial = the steady state)
-    let out = `@property --tui-hl { syntax: "<color>"; inherits: false; initial-value: ${fill}; }
-@property --tui-hli { syntax: "<image> | none"; inherits: false; initial-value: none; }
-/* hover highlights: the selection colour, one for all; --tui-hl / --tui-hli are animated by the dissolve */
-${HLS_ALL} { background-color: var(--tui-hl, var(--tui-sel)) !important; background-image: var(--tui-hli, none) !important;
-  background-size: ${+(8 * P).toFixed(3)}px ${+(8 * P).toFixed(3)}px !important; background-repeat: repeat !important; background-position: 0 0 !important; }
+    let out = `/* hover highlights: the selection colour, one for all, switched at once (see HL_HOSTS) */
+${HLS} { background-color: var(--tui-sel) !important; background-image: none !important; }
 /* no hover motion: scale / rotate bumps off */
 ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate: none !important; }
 `;
-    out += `@keyframes tui-hl-in { ${HL_FRAMES("in", fill)} }\n@keyframes tui-hl-out { ${HL_FRAMES("out", fill)}\n100% { --tui-hl: transparent; --tui-hli: none; } }\n`;
     out += "@media (prefers-reduced-motion: no-preference) {\n";
-    out += `${HLS} { animation: tui-hl-in var(--tui-dis) linear backwards !important; }\n`;
-    out += `${HLO} { background-color: var(--tui-hl, var(--tui-sel)) !important; background-image: var(--tui-hli, none) !important;
-  background-size: ${+(8 * P).toFixed(3)}px ${+(8 * P).toFixed(3)}px !important; background-repeat: repeat !important; animation: tui-hl-out var(--tui-dis) linear forwards !important; }\n`;
     if (yes.length) {
       out += `${yes.filter((c) => !c.nested).map((c) => c.inSel).join(",\n") || "#_"} { animation: tui-dissolve-in var(--tui-dis) linear backwards !important; ${MASK} }\n`;
       for (const c of yes) out += `${c.outSel} { ${c.decl} pointer-events: none !important; ${c.nested ? "" : `animation: tui-dissolve-out var(--tui-dis) linear forwards !important; ${MASK}`} }\n`;
     }
     out += "}\n";
     dis.textContent = out;
-    hostSel = [...HL_HOSTS, ...new Set(yes.map((c) => c.host))].filter(okSel).join(",");
+    hostSel = [...new Set(yes.map((c) => c.host))].filter(okSel).join(",") || NONE;
     stats.hoverRules = yes.length; stats.kills = kill.length;
   }
   const dis = document.createElement("style");
   dis.id = `${ID}-dis`;
   document.head.appendChild(dis);
-  let hostSel = HL_HOSTS.join(",");
+  const NONE = ":not(*)"; // a selector that matches nothing (closest() needs a valid one)
+  let hostSel = NONE;
   const sheetsSoon = () => { if (!sheetsTimer) sheetsTimer = later("sheets", () => { sheetsTimer = 0; walkSheets(); probeHover(); applyDis(); }, 400); };
   let sheetsTimer = 0;
   const headMo = new MutationObserver(guard("headMo", (ms) => {
@@ -878,7 +852,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   later("walk0", () => { walkSheets(); probeHover(); applyDis(); }, 300);
   applyDis();
 
-  // keys and highlights revealed by hover: remember the hosts just left and keep [data-tui-leave] on them while they dissolve out
+  // keys revealed by hover: remember the hosts just left and keep [data-tui-leave] on them while they dissolve out
   let chain = []; // hovered hosts, innermost first
   const leaving = new Map(); // host → timer
   const unleave = (h) => { cancel(leaving.get(h)); leaving.delete(h); h.removeAttribute("data-tui-leave"); };
@@ -1132,7 +1106,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   const PEV = ["onplaypause", "onvolume", "songchange"];
   for (const ev of PEV) { try { Spicetify.Player.addEventListener(ev, syncSoon); } catch { /* gone */ } }
   const tick = setInterval(guard("tick", () => { dock(); tagStructure(); frameAll(); syncBar(); entityRamp(); topBar(); if (shown && !frame) void connect(); }, 20), 1000);
-  const themeTick = setInterval(guard("theme", () => { void pollTheme(); applyDis(); }, 20), 3000); // (applyDis: huewire may have changed the selection colour)
+  const themeTick = setInterval(guard("theme", () => { void pollTheme(); }, 20), 3000);
   const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { for (const c of cands.values()) if (c.state === "no") c.state = ""; probeDirty = true; later("h-probe", probeSoon, 900); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { seen = new WeakSet(); queueScan(rootEl); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
 
   disposeFn = function dispose() {
