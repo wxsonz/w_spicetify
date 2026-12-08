@@ -13,6 +13,7 @@ import {
   colour_parse, colour_over, colour_css, colour_first_gradient, colour_gradient_ends, colour_ramp,
 } from "./core/colour/index.ts";
 import { palette_from_theme } from "./core/palette/index.ts";
+import { images_big_src } from "./core/images/index.ts";
 
 (async function tuiHud() {
   const ID = "tui-hud";
@@ -1406,8 +1407,8 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
     for (const img of c.querySelectorAll('[role="row"] img')) {
       const src = img.getAttribute("src") ?? "";
       if (img.dataset.tuiSrc === src && img.getAttribute("sizes") === want) continue;
-      const m = src.match(/image[:/](ab676[0-9a-f]{3}[0-9a-f]{8})([0-9a-f]{40})$/), big = m && BIG[m[1]], id = big && m[2];
-      if (id) img.setAttribute("srcset", `https://i.scdn.co/image/${big}${id} 640w`);
+      const id = images_big_src(src); // the 640 px picture: core/images
+      if (id) img.setAttribute("srcset", `${id} 640w`);
       else if (img.dataset.tuiSrc !== undefined && img.dataset.tuiSrc !== src && img.dataset.tuiOwnSet) img.removeAttribute("srcset");
       if (id) img.dataset.tuiOwnSet = "1"; else delete img.dataset.tuiOwnSet;
       if (img.hasAttribute("srcset")) img.setAttribute("sizes", want);
@@ -1450,8 +1451,6 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
     if (input && document.activeElement !== libIn && libIn.value !== input.value) libIn.value = input.value;
   }
   // Spotify image ids are a 16-hex size prefix + the picture: small thumbnail prefixes → the 640 px ones
-  const BIG = { ab67616d000011eb: "ab67616d0000b273", ab67616d00004851: "ab67616d0000b273", ab67616d00001e02: "ab67616d0000b273",
-    ab67706f00009e8c: "ab67706f00000003", ab67706f00000002: "ab67706f00000003", ab6761610000101f: "ab6761610000e5eb", ab676161000051f4: "ab6761610000e5eb" };
   on(document, "scroll", (e) => { if (shelfEl && e.target instanceof Element && shelfEl.contains(e.target)) handlesSoon(); }, true);
   function placeHandles() {
     shelfSync();
