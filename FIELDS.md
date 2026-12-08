@@ -88,6 +88,14 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
   the tail's `dispose` `paint.dispose()`. `stats.fast` / `full` / `ramp` are still the
   wiring's, counted by the callback it gives `paint_browser_world`; `topBar` is the
   other callback (after a redo).
+- **sys/frames** (M, the frames section): `frames`, `footRaf`, `barKey`, `barEl`,
+  `barContent`, `barShowing`, `barRaf`, `tintEl`, `tintMissAt` and `barMo` now live
+  inside the value `frames`, one writer. `frameAll`, `footSoon`, `topBar` are its
+  functions; the history listener calls `frames.navigated()` (it used to write the tint),
+  so it writes no folder's state; the tail's `dispose` calls `frames.dispose()`.
+  `npvTakeover`, `npvUpNow`, `npvWas` and `npvCovered` moved to the layout section;
+  frames gets the first as a function and asks layout to check itself
+  (`check_layout`). `stats.bar` / `tintScans` are counted by a callback.
 
 ## Shared state
 
@@ -105,12 +113,7 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
 | `rampSet` | `Set<Element>` | – | entity 698, 710, 755 | entity 747, 750 | the same pieces, iterable |
 | `tagged` | `Set<Element>` | – | entity 761–769; tail 1808 (clear) | tail 1807 | elements given structure attributes (`data-tui-grid` …) |
 | `pending`, `scanTimer` | `Set<Node>`, timer id | – | entity 772–786 | entity | roots queued for the next scan, and its timer |
-| `npvWas`, `npvCovered` | `boolean`, `t_leaf[]` | – | frames 1123 (declared); layout 1324, 1330 | frames 1130; layout 1323, 1326 | the expanded view was up at the last layout, and the panes it covered |
-| `frames` | `Map<pane def, {host, frame, t, f, tv, fv}>` | – | frames 1128, 1135, 1147 | frames 1134, 1138; tail 1805 | each pane's frame element and its last texts |
-| `footRaf` | rAF id | – | frames 1157–1158 | – | pending footer update |
-| `barKey`, `barEl`, `barContent`, `barShowing` | `string`, `Element`, `Element`, `boolean \| null` | – | frames 1164, 1219, 1226, 1232 | frames 1215, 1224, 1228; tail 1799–1801 | the top bar we follow, and what we last made of it |
-| `barRaf` | rAF id | – | frames 1167–1168 | – | pending top-bar update |
-| `tintEl`, `tintMissAt` | `Element \| null`, `number` | `tintMissAt`: ms | frames 1175, 1182–1191; tail 1781 (reset on navigation) | frames 1183–1191 | the element whose fill tints the page, and when a search last found none |
+| `npvWas`, `npvCovered` | `boolean`, `t_leaf[]` | – | layout | layout (frames asks through `check_layout`) | the expanded view was up at the last layout, and the panes it covered |
 | `layout` | `t_tree` (persisted: `tui-hud:layout`) | – | layout 1253, 1257 | layout 1254, 1305, 1720, 1755–1757 | the split tree of the panes |
 | `hostCache` | `Map<t_leaf, Element>` | – | layout 1263, 1267, 1271 | layout 1265, 1279 | the grid child that carries each pane |
 | `overlays` | `Set<Element>` | – | layout 1276, 1286 | tail 1811 | elements tagged `data-tui-overlay` |
@@ -132,12 +135,9 @@ Owned nodes and observers that one section makes and others use (created once; o
 |---|---|---|
 | `style` | look 578 | tail 1810 |
 | `rootEl`, `mo` | entity 787–788 | tail 1781 (rescan root), 1791 |
-| `barMo` | frames 1169 | tail 1791 |
 | `layStyle`, `cinemaMo`, `handleBox`, `libBar`, `handleRo`, `dropEl` | layout | tail 1810, 1814 |
 | `layStyle`, `cinemaMo`, `handleBox`, `handleRo`, `vmeters`, `dropEl` | layout | tail 1810, 1814 |
 
-TWO WRITERS: `tintEl`, `tintMissAt`: frames, tail (history listener)
-TWO WRITERS: `npvWas`, `npvCovered`: frames (declaration only), layout
 TWO WRITERS: `stats`: gradients, entity, hover, frames (each its own keys)
 TWO WRITERS: `tagged`: entity, tail (`dispose`; teardown only)
 

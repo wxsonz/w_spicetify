@@ -36,6 +36,7 @@ Differences from the book:
 - `sys/palette/`: polls huewire's theme from the HUD server and sets the six accents
 - `sys/dissolve/`: plays the dither dissolve on an element and always takes it off again
 - `sys/paint/`: Spotify's gradients as dithers of their own colours; an entity page's as one ramp
+- `sys/frames/`: the panes' `[n]` title and status borders, the top bar's band and the page tint
 - `sys/hover/`: Spotify's hover reveals dissolve, from the rules in its own stylesheets
 - `sys/hud/`: audio-hud docked as pane [4]: its pane, iframe, player-bar button and Ctrl+Alt+H
 - `sys/meters/`: the seek and volume meters and big cover of a standing player pane, and the

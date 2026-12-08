@@ -12,10 +12,17 @@ declare namespace Spicetify
 		function getDuration(): number;
 		function getProgress(): number;
 		function getVolume(): number;
+		function getRepeat(): number;
+		function getShuffle(): boolean;
 		function setVolume(volume: number): void;
 		function seek(ms: number): void;
 		function addEventListener(type: string, fn: () => void): void;
 		function removeEventListener(type: string, fn: () => void): void;
+	}
+
+	namespace Platform
+	{
+		const History: { location?: { pathname?: string } } | undefined;
 	}
 
 	namespace Playbar
