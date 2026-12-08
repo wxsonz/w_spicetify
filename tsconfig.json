@@ -18,6 +18,7 @@
 		"skipLibCheck": true
 	},
 	"include": [
+		"tui-hud.ts",
 		"core/**/*.ts",
 		"sys/**/*.ts",
 		"shared/**/*.d.ts",

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """tools/check/style.py: enforce CODE-9, CODE-10, TS-5 and TS-8 on the typed folders.
 
-Scoped to core/, sys/ and tests/: tui-hud.ts keeps its old style until the style pass
-(decisions/001). Ported from ../usg/tools/check/style.py, plus nested ternaries and the
+Covers tui-hud.ts, core/, sys/, shared/ and tests/. Ported from ../usg/tools/check/style.py, plus nested ternaries and the
 parameter limit for arrow functions and inner named functions."""
 
 from pathlib import Path
@@ -27,7 +26,7 @@ BAD_TS = [
 
 
 def ts_files() -> list[Path]:
-    out = []
+    out = [ROOT / "tui-hud.ts"]
     for folder in ("core", "sys", "shared", "tests"):
         base = ROOT / folder
         if base.is_dir():
@@ -192,7 +191,8 @@ def main() -> int:
     bad = 0
     for path in ts_files():
         rel = path.relative_to(ROOT)
-        if not SNAKE_FILE.match(path.name):
+        # the wiring file is named after the extension (decisions/001)
+        if not SNAKE_FILE.match(path.name) and path != ROOT / "tui-hud.ts":
             print(f"{rel}: filename not snake_case (CODE-10)")
             bad = 1
         text = path.read_text(encoding="utf-8")

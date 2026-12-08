@@ -1,5 +1,5 @@
 // shared/spicetify.d.ts: the Spicetify global, with only what sys/ uses
-// (SHAPE-4). tui-hud.ts, not typechecked yet, uses more of it.
+// (SHAPE-4).
 
 declare namespace Spicetify
 {
@@ -22,7 +22,12 @@ declare namespace Spicetify
 
 	namespace Platform
 	{
-		const History: { location?: { pathname?: string } } | undefined;
+		const History:
+		{
+			location?: { pathname?: string };
+			// returns the undo
+			listen?: (fn: () => void) => () => void;
+		} | undefined;
 	}
 
 	namespace Playbar

@@ -6,7 +6,7 @@ check: typecheck build test check-shape
 build:
 	npm run -s build -- --log-level=warning
 
-# the typed folders (core/, sys/, tests/); tui-hud.ts joins once it is only wiring (decisions/001)
+# tui-hud.ts, core/, sys/, shared/ and tests/ (tsconfig.json)
 typecheck:
 	npx tsc -p .
 

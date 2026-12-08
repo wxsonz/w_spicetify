@@ -1,141 +1,216 @@
-// tui-hud: Spotify drawn like a TUI, still used like Spotify. One mono face at one size, box-drawing
-// panes with titles and status in their borders, Nerd Font glyphs for icons, [ bracket ] buttons, ░▒▓ dither
-// instead of gradients, the terminal's ANSI palette by meaning, no tweening (things that appear or vanish dissolve through the dither). Pictures (covers, headers, Canvas
-// video) stay sharp, just framed. audio-hud is docked as pane [4] above the player bar.
-// Colours: huewire's (--spice-*), plus its 16 ANSI colours read from the audio-hud server (/theme).
-// Safe to evaluate again (node dev.mjs): it removes its previous instance first.
-import { sheet_make, sheet_browser_world } from "./sys/sheet/index.ts";
+// tui-hud: Spotify drawn like a TUI, still used like Spotify. One mono face at
+// one size, box-drawing panes with titles and status in their borders, Nerd
+// Font glyphs for icons, [ bracket ] buttons, ░▒▓ dither instead of gradients,
+// the terminal's ANSI palette by meaning, no tweening (things that appear or
+// vanish dissolve through the dither). Pictures (covers, headers, Canvas video)
+// stay sharp, just framed. audio-hud is docked as pane [4] above the player
+// bar. Colours: huewire's (--spice-*), plus its 16 ANSI colours read from the
+// audio-hud server (/theme).
+// This file is the wiring only: which folder is made with what, and which runs
+// when (FIELDS.md). Safe to evaluate again (node dev.mjs): it removes its
+// previous instance first.
 import { breaker_make, breaker_browser_world } from "./sys/breaker/index.ts";
+import { sheet_make, sheet_browser_world } from "./sys/sheet/index.ts";
 import { palette_make, palette_browser_world } from "./sys/palette/index.ts";
-import { dissolve_make, dissolve_browser_world } from "./sys/dissolve/index.ts";
+import { dissolve_make, dissolve_browser_world }
+	from "./sys/dissolve/index.ts";
 import { paint_make, paint_browser_world } from "./sys/paint/index.ts";
-import { hover_make, hover_browser_world } from "./sys/hover/index.ts";
-import { frames_make, frames_browser_world } from "./sys/frames/index.ts";
-import { meters_make, meters_browser_world } from "./sys/meters/index.ts";
-import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts";
-import { shelf_make, shelf_browser_world } from "./sys/shelf/index.ts";
-import { layout_make, layout_browser_world } from "./sys/layout/index.ts";
+import type { t_paint_el } from "./sys/paint/index.ts";
 import { scan_make, scan_browser_world } from "./sys/scan/index.ts";
+import { hover_make, hover_browser_world } from "./sys/hover/index.ts";
+import { hud_make, hud_browser_world, hud_url_checked }
+	from "./sys/hud/index.ts";
+import { frames_make, frames_browser_world } from "./sys/frames/index.ts";
+import { layout_make, layout_browser_world } from "./sys/layout/index.ts";
+import type { t_layout_el } from "./sys/layout/index.ts";
+import { shelf_make, shelf_browser_world } from "./sys/shelf/index.ts";
 import { arrange_make, arrange_browser_world } from "./sys/arrange/index.ts";
+import { meters_make, meters_browser_world } from "./sys/meters/index.ts";
+import type { t_leaf } from "./core/layout/index.ts";
 
-(async function tuiHud() {
-  const ID = "tui-hud";
-  // checked where it comes in (CODE-6): anything but an http(s) URL falls back to the local server
-  const HUD_URL = hud_url_checked(localStorage.getItem(`${ID}:url`), "http://127.0.0.1:7787/?embed=1");
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  while (!document.querySelector("#global-nav-bar") || !window.Spicetify?.Platform || !Spicetify.Player) await sleep(100);
+const OWNER_ID = "tui-hud";
+const DEFAULT_HUD_URL = "http://127.0.0.1:7787/?embed=1";
+const NOW_PLAYING_BAR = "[data-testid=\"now-playing-bar\"]";
+// the dissolve's length, also sys/hover's
+const DISSOLVE_MS = 180;
+const TICK_MS = 1000;
 
-  window.__tuiHud?.dispose?.();
+void tui_hud_start();
 
-  // ---------- circuit breaker: nothing here may ever be able to spin ----------
-  // Every observer callback, every timer / frame / interval handler and every listener goes through the breaker
-  // (sys/breaker): more than `limit` calls within one second means a feedback loop, and the whole extension disposes
-  // itself instead of freezing Spotify. After that, everything is a no-op. Old local names kept until the style pass.
-  let disposeFn = null;
-  const brk = breaker_make(breaker_browser_world("[tui-hud]"), () => disposeFn?.());
-  const { guard, later, every } = brk;
+async function tui_hud_start(): Promise<void>
+{
+	let dispose_all: (() => void) | null = null;
 
-  // one dither dot = 2 device pixels, so it stays crisp (the patterns: core/dither)
-  const P = Math.max(1, Math.round(2 * devicePixelRatio)) / devicePixelRatio;
-  const DIS_MS = 180; // the dissolve's length, also sys/dissolve's and sys/hover's
-  const NOW = '[data-testid="now-playing-bar"]';
-  // the main stylesheet (its text: core/sheet), glyphs measured and saved sizes read: sys/sheet
-  const sheet = sheet_make(brk, sheet_browser_world(ID), { id: ID, dot_px: P, dissolve_ms: DIS_MS });
+	/* 1. wait for Spotify, then remove a previous instance */
+	while (!document.querySelector("#global-nav-bar")
+		|| typeof Spicetify === "undefined" || !Spicetify.Platform
+		|| !Spicetify.Player)
+		await new Promise((done) => setTimeout(done, 100));
+	window.__tuiHud?.dispose?.();
 
-  // ---------- ANSI palette from huewire (via the HUD server, which already serves it to the HUD) ----------
-  // polled every 3 s from the first run on, through the breaker: sys/palette (its dispose takes the six accents off)
-  const palette = palette_make(brk, palette_browser_world(), new URL("/theme", HUD_URL).href);
+	/* 2. what the folders share */
+	// checked where it comes in (CODE-6)
+	const hud_url = hud_url_checked(
+		localStorage.getItem(`${OWNER_ID}:url`), DEFAULT_HUD_URL);
+	// one dither dot = 2 device pixels, so it stays crisp
+	const dot_px = Math.max(1, Math.round(2 * devicePixelRatio))
+		/ devicePixelRatio;
+	const stats: t_tui_stats =
+		{ fast: 0, full: 0, bar: 0, tintScans: 0, ramp: 0 };
+	const grid = (): HTMLElement | null =>
+		document.querySelector("#global-nav-bar")?.parentElement ?? null;
 
-  // ---------- gradients → dither, and the entity pages' one ramp ----------
-  // sys/paint (the stylesheet above applies what it sets). The counters are the wiring's (window.__tuiHud.stats).
-  const stats = { fast: 0, full: 0, bar: 0, tintScans: 0, ramp: 0 };
-  const paint = paint_make(brk, paint_browser_world((key) => { stats[key]++; }, () => topBar(), P));
-  const entityRamp = paint.ramp;
+	/* 3. the folders. A function of one made further down is only called
+	   after the first run below */
+	// every observer, timer, frame and listener: a runaway disposes it all
+	const breaker = breaker_make(breaker_browser_world("[tui-hud]"),
+		() => dispose_all?.());
+	// the main stylesheet
+	const sheet = sheet_make(breaker, sheet_browser_world(OWNER_ID),
+		{ id: OWNER_ID, dot_px, dissolve_ms: DISSOLVE_MS });
+	// huewire's six accents
+	const palette = palette_make(breaker, palette_browser_world(),
+		new URL("/theme", hud_url).href);
+	// Spotify's gradients as dithers
+	const paint = paint_make(breaker, paint_browser_world(
+		(key) => void stats[key]++, () => frames.top_bar(), dot_px));
+	// Spotify's structure tagged, its new nodes painted
+	const scan = scan_make(breaker, scan_browser_world(grid, paint,
+		() => hover.probe_soon()), OWNER_ID);
+	// the dither dissolve
+	const dissolver = dissolve_make(breaker, dissolve_browser_world(),
+		DISSOLVE_MS);
+	// Spotify's hover reveals dissolve
+	const hover = hover_make(breaker, hover_browser_world(OWNER_ID,
+		(rules, kills) =>
+		{
+			stats.hoverRules = rules;
+			stats.kills = kills;
+		}), DISSOLVE_MS);
+	// audio-hud as pane [4]
+	const hud = hud_make(breaker, hud_browser_world(OWNER_ID, hud_url, grid,
+		() => layout.apply()), dissolver);
+	const hud_el: unknown = hud.el;
+	// pane borders, the top bar's band, the page tint
+	const frames = frames_make(breaker, frames_browser_world({
+		grid,
+		hud_el: () => hud_el as HTMLElement,
+		npv: () => element(layout.npv_takeover()),
+		fill_of: (el) =>
+		{
+			const painted: unknown = el;
+			return paint.fill_of(painted as t_paint_el);
+		},
+		check_layout: () => layout.check_npv(),
+		count: (key) => void stats[key]++,
+	}), dissolver);
+	// keep the pane docked and the grid tagged (React may rebuild the root)
+	const dock = (): void =>
+	{
+		hud.dock();
+		scan.tag_grid();
+	};
+	dock();
+	// the five panes in any arrangement
+	const layout = layout_make(breaker, layout_browser_world(OWNER_ID, {
+		grid: () =>
+		{
+			const g: unknown = grid();
+			return g as t_layout_el | null;
+		},
+		pane: hud_el as t_layout_el,
+		hud_up: hud.is_up,
+		npv_changed: () => frames.foot_soon(),
+		applied: () =>
+		{
+			meters.place();
+			arrange.soon();
+		},
+		sized: (el) => arrange.watch(el),
+	}), dissolver);
+	// the library in a row as a shelf
+	const shelf = shelf_make(breaker, shelf_browser_world(
+		() => host("lib"), () => arrange.soon()));
+	// resize handles, drag-to-dock, move keys
+	const arrange = arrange_make(breaker, arrange_browser_world(OWNER_ID, {
+		grid,
+		hud_up: hud.is_up,
+		block_pointer: hud.block_pointer,
+		before_place: shelf.sync,
+	}), layout, dissolver);
+	// the standing player's meters and the bar's tags
+	const meters = meters_make(breaker, meters_browser_world(
+		() => host("player"), NOW_PLAYING_BAR));
 
-  // Spotify's structure tagged, and the nodes it adds painted a batch at a time: sys/scan. (grid and hover are
-  // declared below; it only calls them from its timer on.)
-  const scan = scan_make(brk, scan_browser_world(() => grid(), paint, () => hover.probe_soon()), ID);
+	/* 4. the first run */
+	scan.tag_structure();
+	layout.apply();
+	frames.frame_all();
+	hud.start();
+	palette.start();
 
-  // ---------- dissolve runtime: classes that play the animation, always taken off again ----------
-  // sys/dissolve: dir "in" | "out"; extra = classes kept for the duration; after() runs when the dissolve is over (at
-  // once if motion is reduced). Old local names kept until the style pass.
-  const dissolver = dissolve_make(brk, dissolve_browser_world(), DIS_MS);
-  const dissolve = dissolver.play;
-  // ---------- hover → dissolve, for everything ----------
-  // Spotify's own hover reveals dissolve, its highlights are one colour, its hover bumps are off: sys/hover
-  const hover = hover_make(brk, hover_browser_world(ID, (rules, kills) => { stats.hoverRules = rules; stats.kills = kills; }), DIS_MS);
+	/* 5. then: once a second, and after each navigation */
+	breaker.every("tick", () =>
+	{
+		dock();
+		scan.tag_structure();
+		layout.apply();
+		frames.frame_all();
+		meters.sync_bar();
+		paint.ramp();
+		frames.top_bar();
+		hud.tick();
+	}, TICK_MS, 20);
+	const unlisten = Spicetify.Platform.History?.listen?.(
+		breaker.guard("history", () =>
+		{
+			hover.navigated();
+			frames.navigated();
+			breaker.later("h-frames", frames.frame_all, 400);
+			breaker.later("h-scan", () =>
+			{
+				paint.navigated();
+				scan.queue_root();
+			}, 600);
+			breaker.later("h-bar", () =>
+			{
+				paint.ramp();
+				frames.top_bar();
+			}, 700);
+		}));
 
-  // ---------- the HUD pane ----------
-  const grid = () => document.querySelector("#global-nav-bar")?.parentElement;
-  // the pane, its iframe (the HUD itself, only while shown and its server answers) and its toggle (a player-bar
-  // button and Ctrl+Alt+H): sys/hud. Old local names kept until the style pass.
-  const hud = hud_make(brk, hud_browser_world(ID, HUD_URL, grid, () => layout.apply()), dissolver);
-  const pane = hud.el, show = hud.show;
+	/* 6. undo all of it; the order is explained in FIELDS.md */
+	dispose_all = (): void =>
+	{
+		if (breaker.is_disposed())
+			return;
+		breaker.dispose();
+		palette.dispose();
+		unlisten?.();
+		meters.dispose();
+		dissolver.dispose();
+		hover.dispose();
+		hud.dispose();
+		frames.dispose();
+		paint.dispose();
+		scan.dispose();
+		sheet.dispose();
+		arrange.dispose();
+		shelf.dispose();
+		layout.dispose();
+	};
+	window.__tuiHud =
+		{ show: hud.show, stats, dispose: () => dispose_all?.() };
 
-  // ---------- pane frames: [n] title in the top border, status in the bottom one; the top bar and page tint ----------
-  // sys/frames. The expanded view and its check are layout's, given as functions (called only after it exists).
-  const frames = frames_make(brk, frames_browser_world({
-    grid, hud_el: () => pane, npv: () => layout.npv_takeover(), fill_of: (el) => paint.fill_of(el),
-    check_layout: () => layout.check_npv(),
-    count: (key) => { stats[key]++; },
-  }), dissolver);
-  const frameAll = frames.frame_all, footSoon = frames.foot_soon, topBar = frames.top_bar;
+	// the element behind what layout hands out
+	function element(el: t_layout_el | null): HTMLElement | null
+	{
+		const found: unknown = el;
+		return found as HTMLElement | null;
+	}
 
-  // ---------- keep it docked (React may rebuild the root) ----------
-  const dock = () => { hud.dock(); scan.tag_grid(); };
-  dock();
-  // ---------- layout: the five panes in any arrangement ----------
-  // A tmux-style split tree: a leaf is a pane, a node splits its box in two, side by side ("h") or stacked ("v").
-  // The tree is compiled to Spotify's own root grid (grid-template-areas over its existing area names), so no React
-  // node is ever moved: only the template changes. Panes that are not there (the HUD while hidden) are pruned first.
-  //   drag a pane's [n] title onto another pane: its edge docks beside it, its middle swaps the two;
-  //   onto the window's own edge (the outer 24px) it docks along that whole side
-  //   Ctrl+Alt+arrow       swap the active pane with its neighbour that way
-  //   Ctrl+Alt+Shift+arrow move the active pane to that side of the window
-  //   Ctrl+Alt+0           back to the default layout
-  // the saved tree applied to the grid, the overlays and the expanded view: sys/layout. meters, shelf and arrange
-  // are declared below; it only calls them from a layout on.
-  const layout = layout_make(brk, layout_browser_world(ID, {
-    grid, pane, hud_up: hud.is_up, npv_changed: () => footSoon(),
-    applied: () => { meters.place(); arrange.soon(); }, sized: (h) => arrange.watch(h),
-  }), dissolver);
-  const hostOf = layout.host_of, applyLayout = layout.apply;
-
-  // the library lying in a row: its scale, its sharp covers and its filter and sort bar: sys/shelf
-  const shelf = shelf_make(brk, shelf_browser_world(() => hostOf("lib"), () => arrange.soon()));
-  // the resize handles, the title drag-to-dock and the move keys, all requests to layout: sys/arrange
-  const arrange = arrange_make(brk, arrange_browser_world(ID, {
-    grid, hud_up: hud.is_up, block_pointer: hud.block_pointer, before_place: shelf.sync,
-  }), layout, dissolver);
-
-  // ---- [5] standing as a column: two vertical meters (ours: Spotify's bars only know horizontal), and the cover at full size ----
-  // the two meters, the cover and the bar's play / volume tags: sys/meters. It is given [5]'s element by the layout.
-  const meters = meters_make(brk, meters_browser_world(() => hostOf("player"), NOW));
-
-  scan.tag_structure();
-  applyLayout();
-  frameAll();
-  hud.start();
-  palette.start();
-  every("tick", () => { dock(); scan.tag_structure(); applyLayout(); frameAll(); meters.sync_bar(); entityRamp(); topBar(); hud.tick(); }, 1000, 20);
-  const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { hover.navigated(); frames.navigated(); later("h-frames", frameAll, 400); later("h-scan", () => { paint.navigated(); scan.queue_root(); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
-
-  disposeFn = function dispose() {
-      if (brk.is_disposed()) return;
-      brk.dispose(); // every interval, timer, frame and listener it started
-      palette.dispose();
-      unlisten?.();
-      meters.dispose(); // both meters, the cover, the bar's tags, its player listeners
-      dissolver.dispose();
-      hover.dispose(); // its sheet, its marks, its head watch
-      hud.dispose(); // its button, and the pane off the page
-      frames.dispose(); // every frame and pane number, the bar's band, the page tint
-      paint.dispose(); // its dithers and their watcher
-      scan.dispose(); // its observer and its structure tags
-      sheet.dispose();
-      arrange.dispose(); // its handles, drop target and size watch, and a drag in progress
-      shelf.dispose(); // its bar, its scale, the pictures' own srcset / sizes
-      layout.dispose(); // its sheet, its tags, the sizes a resize set
-  };
-  window.__tuiHud = { show, stats, dispose: () => disposeFn() };
-})();
+	function host(leaf: t_leaf): HTMLElement | null
+	{
+		return element(layout.host_of(leaf));
+	}
+}
