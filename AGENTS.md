@@ -36,6 +36,8 @@ Differences from the book:
 - `sys/dissolve/`: plays the dither dissolve on an element and always takes it off again
 - `sys/hover/`: Spotify's hover reveals dissolve, from the rules in its own stylesheets
 - `sys/hud/`: audio-hud docked as pane [4]: its pane, iframe, player-bar button and Ctrl+Alt+H
+- `sys/meters/`: the seek and volume meters and big cover of a standing player pane, and the
+  bar's play and volume tags
 - `shared/spicetify.d.ts`: the `Spicetify` global, typed only as far as `sys/` uses it
 - `tests/`: mirrors `core/` and `sys/` (`tests/sys/fake_world.ts`: the fake breaker world they share)
 - `tools/pin.mjs`: what the loaded extension sets in Spotify, as text (PROOF-3)
