@@ -9,7 +9,10 @@ Nothing stored: pure functions over the trees and sizes it is given.
 ## Publishes (only through `index.ts`)
 - `LEAVES`, `AREA`, `NUM`, `LAYOUT_DEFAULT`: the panes (`lib main right hud player`), the
   grid area name and the `[n]` number of each, and Spotify's own arrangement as a tree.
-- `t_leaf`, `t_tree`, `t_box`, `t_track`, `t_sizes`, `t_compiled`, `t_takeover` (types).
+  All frozen, typed read-only (FLOW-1).
+- `t_leaf`, `t_tree`, `t_rect`, `t_box`, `t_track`, `t_sizes`, `t_edge`, `t_compiled`,
+  `t_takeover` (types; a tree's nodes are read-only: every function returns a new tree).
+- `layout_is_leaf(n) -> boolean`: n is a pane, not a split.
 - `layout_valid(x) -> boolean`: x is a tree holding each pane exactly once.
 - `layout_prune(tree, keep) -> t_tree | null`: the tree without the panes `keep` refuses.
 - `layout_moved(tree, id, target, edge) -> t_tree`: `id` docked on `edge` (`l r t b`) of
@@ -30,7 +33,8 @@ Nothing.
   it refuses all, then `null`.
 - **B3** When a pane is docked beside another, then it is split off from where it was and
   placed on that side; docked with `null`, it runs along the whole window side.
-- **B4** When two panes swap, then only those two leaves trade places.
+- **B4** When two panes swap, then only those two leaves trade places; a swap with no
+  target (`null`) returns the tree unchanged.
 - **B5** When a track is spanned exactly by a pane that takes the rest along that axis, then it
   is `minmax(0, 1fr)`; else `auto`; a size pinned in `sizes` for its owner makes it `<n>px`.
 - **B6** When no track on an axis takes the rest, then the HUD's track does (marked `filled`),

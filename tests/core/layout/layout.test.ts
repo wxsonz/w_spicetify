@@ -2,27 +2,42 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-	LAYOUT_DEFAULT, layout_valid, layout_prune, layout_moved, layout_compile, layout_takeover,
-	layout_grid_area,
+	LAYOUT_DEFAULT, layout_valid, layout_prune, layout_moved, layout_compile,
+	layout_takeover, layout_grid_area,
 } from "../../../core/layout/index.ts";
 import type { t_tree, t_sizes } from "../../../core/layout/index.ts";
 
 const NO_SIZES: t_sizes = { w: {}, h: {} };
-// the owner's layout on 2026-12-09: library strip on top; main, HUD, now playing side by side
-const OWNER: t_tree = { d: "v", a: { d: "v", a: "lib", b: { d: "h", a: "main", b: { d: "h", a: "hud", b: "right" } } }, b: "player" };
-// lib, HUD, player stacked on the left; main and now playing side by side, full height: no row
-// is spanned exactly by a pane that takes the rest
-const STACKED: t_tree = { d: "h", a: { d: "v", a: "lib", b: { d: "v", a: "hud", b: "player" } }, b: { d: "h", a: "main", b: "right" } };
-// main full height on the right; lib, HUD + now playing, player stacked on the left
-const LEFT_COLUMN: t_tree = { d: "h", a: { d: "v", a: "lib", b: { d: "v", a: { d: "h", a: "hud", b: "right" }, b: "player" } }, b: "main" };
+const LIB_153: t_sizes = { w: {}, h: { "lib:row": 153 } };
+
+// side by side, and stacked
+function h(a: t_tree, b: t_tree): t_tree
+{
+	return { d: "h", a, b };
+}
+
+function v(a: t_tree, b: t_tree): t_tree
+{
+	return { d: "v", a, b };
+}
+
+// the owner's layout on 2026-12-09: library strip on top; main, HUD, now
+// playing side by side; the player along the bottom
+const OWNER = v(v("lib", h("main", h("hud", "right"))), "player");
+// lib, HUD, player stacked on the left; main and now playing side by side,
+// full height: no row is spanned exactly by a pane that takes the rest
+const STACKED = h(v("lib", v("hud", "player")), h("main", "right"));
+// main full height on the right; lib, HUD + now playing, player on the left
+const LEFT_COLUMN = h(v("lib", v(h("hud", "right"), "player")), "main");
 
 test("B1 valid trees hold every pane once", () =>
 {
+	const lib_twice = h("lib", h("lib", h("right", h("hud", "player"))));
 	assert.equal(layout_valid(LAYOUT_DEFAULT), true);
 	assert.equal(layout_valid(OWNER), true);
-	assert.equal(layout_valid({ d: "h", a: "lib", b: "main" }), false);
-	assert.equal(layout_valid({ d: "x", a: "lib", b: { d: "h", a: "main", b: { d: "h", a: "right", b: { d: "h", a: "hud", b: "player" } } } }), false);
-	assert.equal(layout_valid({ d: "h", a: "lib", b: { d: "h", a: "lib", b: { d: "h", a: "right", b: { d: "h", a: "hud", b: "player" } } } }), false);
+	assert.equal(layout_valid(h("lib", "main")), false);
+	assert.equal(layout_valid(lib_twice), false);
+	assert.equal(layout_valid({ d: "x", a: "lib", b: OWNER }), false);
 	assert.equal(layout_valid("nope"), false);
 	assert.equal(layout_valid(null), false);
 });
@@ -30,66 +45,76 @@ test("B1 valid trees hold every pane once", () =>
 test("B2 prune replaces a refused pane's split by its sibling", () =>
 {
 	assert.deepEqual(layout_prune(LAYOUT_DEFAULT, (k) => k !== "hud"),
-		{ d: "v", a: { d: "h", a: "lib", b: { d: "h", a: "main", b: "right" } }, b: "player" });
+		v(h("lib", h("main", "right")), "player"));
 	assert.equal(layout_prune(LAYOUT_DEFAULT, () => false), null);
 });
 
 test("B3 docking splits a pane off and places it on that side", () =>
 {
 	assert.deepEqual(layout_moved(LAYOUT_DEFAULT, "hud", "main", "l"),
-		{ d: "v", a: { d: "h", a: "lib", b: { d: "h", a: { d: "h", a: "hud", b: "main" }, b: "right" } }, b: "player" });
+		v(h("lib", h(h("hud", "main"), "right")), "player"));
 	assert.deepEqual(layout_moved(LAYOUT_DEFAULT, "player", null, "t"),
-		{ d: "v", a: "player", b: { d: "v", a: { d: "h", a: "lib", b: { d: "h", a: "main", b: "right" } }, b: "hud" } });
+		v("player", v(h("lib", h("main", "right")), "hud")));
 });
 
-test("B4 swapping trades two leaves only", () =>
+test("B4 swapping trades two leaves only; with no target, nothing", () =>
 {
 	assert.deepEqual(layout_moved(LAYOUT_DEFAULT, "lib", "player", "swap"),
-		{ d: "v", a: { d: "h", a: "player", b: { d: "h", a: "main", b: "right" } }, b: { d: "v", a: "hud", b: "lib" } });
+		v(h("player", h("main", "right")), v("hud", "lib")));
+	assert.deepEqual(layout_moved(LAYOUT_DEFAULT, "lib", null, "swap"),
+		LAYOUT_DEFAULT);
 });
 
-test("B5 tracks: fr for panes that take the rest, auto for own sizes, px when pinned", () =>
+test("B5 tracks: fr takes the rest, auto own size, px when pinned", () =>
 {
 	const c = layout_compile(LAYOUT_DEFAULT, NO_SIZES);
-	assert.deepEqual(c.cols.map((t) => t.css), ["auto", "minmax(0, 1fr)", "auto"]);
-	assert.deepEqual(c.rows.map((t) => t.css), ["minmax(0, 1fr)", "auto", "auto"]);
-	const pinned = layout_compile(OWNER, { w: {}, h: { "lib:row": 153 } });
-	assert.equal(pinned.rows[0].css, "153px");
+	assert.deepEqual(c.cols.map((t) => t.css),
+		["auto", "minmax(0, 1fr)", "auto"]);
+	assert.deepEqual(c.rows.map((t) => t.css),
+		["minmax(0, 1fr)", "auto", "auto"]);
+	assert.equal(layout_compile(OWNER, LIB_153).rows[0].css, "153px");
 });
 
-test("B6 an axis with no flexible track hands the rest to the HUD's, else the last auto", () =>
+test("B6 no flexible track: the HUD's takes the rest, else the last", () =>
 {
-	const c = layout_compile(STACKED, { w: {}, h: { "lib:row": 153 } });
-	assert.deepEqual(c.rows.map((t) => t.css), ["153px", "minmax(0, 1fr)", "auto"]);
+	const c = layout_compile(STACKED, LIB_153);
+	const no_hud = layout_compile(
+		layout_prune(STACKED, (k) => k !== "hud") as t_tree, LIB_153);
+	assert.deepEqual(c.rows.map((t) => t.css),
+		["153px", "minmax(0, 1fr)", "auto"]);
 	assert.equal(c.rows[1].owner, "hud");
 	assert.equal(c.rows[1].filled, true);
-	const no_hud = layout_compile(layout_prune(STACKED, (k) => k !== "hud") as t_tree, { w: {}, h: { "lib:row": 153 } });
-	assert.deepEqual(no_hud.rows.map((t) => t.css), ["153px", "minmax(0, 1fr)"]);
+	assert.deepEqual(no_hud.rows.map((t) => t.css),
+		["153px", "minmax(0, 1fr)"]);
 	assert.equal(no_hud.rows[1].owner, "player");
 	assert.equal(no_hud.rows[1].filled, true);
 });
 
-test("B7 template: banner, nav, one named row per track, then the columns", () =>
+test("B7 template: banner, nav, one named row per track, columns", () =>
 {
 	const c = layout_compile(LAYOUT_DEFAULT, NO_SIZES);
-	assert.equal(c.template,
-		'"top-banner top-banner top-banner"\n    "global-nav global-nav global-nav"\n'
-		+ '    "left-sidebar main-view right-sidebar" minmax(0, 1fr)\n'
-		+ '    "tui-hud tui-hud tui-hud" auto\n'
-		+ '    "now-playing-bar now-playing-bar now-playing-bar" auto / auto minmax(0, 1fr) auto');
+	assert.equal(c.template, [
+		'"top-banner top-banner top-banner"',
+		'    "global-nav global-nav global-nav"',
+		'    "left-sidebar main-view right-sidebar" minmax(0, 1fr)',
+		'    "tui-hud tui-hud tui-hud" auto',
+		'    "now-playing-bar now-playing-bar now-playing-bar" auto'
+			+ " / auto minmax(0, 1fr) auto",
+	].join("\n"));
 });
 
-test("B8 the expanded view takes the biggest whole-pane rectangle with right, without player", () =>
+test("B8 the expanded view: biggest whole-pane rectangle with right", () =>
 {
+	const covers = (t: t_tree): string[] | undefined =>
+		layout_takeover(layout_compile(t, NO_SIZES))?.covers.sort();
 	const def = layout_compile(LAYOUT_DEFAULT, NO_SIZES);
-	assert.deepEqual(layout_takeover(def)?.covers.sort(), ["hud", "lib", "main", "right"]);
-	assert.equal(layout_grid_area(def, (layout_takeover(def) as { box: { x0: number; y0: number; x1: number; y1: number } }).box), "3 / 1 / 5 / 4");
-	const left = layout_compile(LEFT_COLUMN, NO_SIZES);
-	assert.deepEqual(layout_takeover(left)?.covers.sort(), ["hud", "lib", "right"]);
-	const owner = layout_compile(OWNER, NO_SIZES);
-	assert.deepEqual(layout_takeover(owner)?.covers.sort(), ["hud", "lib", "main", "right"]);
-	const stacked = layout_compile(STACKED, NO_SIZES);
-	assert.deepEqual(layout_takeover(stacked)?.covers.sort(), ["main", "right"]);
-	const none = layout_compile(layout_prune(LAYOUT_DEFAULT, (k) => k !== "right") as t_tree, NO_SIZES);
-	assert.equal(layout_takeover(none), null);
+	const no_right = layout_prune(LAYOUT_DEFAULT, (k) => k !== "right");
+	assert.deepEqual(covers(LAYOUT_DEFAULT), ["hud", "lib", "main", "right"]);
+	assert.equal(layout_grid_area(def, layout_takeover(def)!.box),
+		"3 / 1 / 5 / 4");
+	assert.deepEqual(covers(LEFT_COLUMN), ["hud", "lib", "right"]);
+	assert.deepEqual(covers(OWNER), ["hud", "lib", "main", "right"]);
+	assert.deepEqual(covers(STACKED), ["main", "right"]);
+	assert.equal(
+		layout_takeover(layout_compile(no_right as t_tree, NO_SIZES)), null);
 });
