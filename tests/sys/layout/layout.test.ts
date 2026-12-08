@@ -73,7 +73,8 @@ function put(parent: t_el, child: t_el): t_el
 	return child;
 }
 
-type t_rig_opts = { layout?: string; sizes?: string; tagged?: boolean };
+type t_rig_opts =
+	{ layout?: string; sizes?: string; tagged?: boolean; npv?: string };
 
 function rig(opts: t_rig_opts = {})
 {
@@ -96,6 +97,11 @@ function rig(opts: t_rig_opts = {})
 		store.set("layout", opts.layout);
 	if (opts.sizes !== undefined)
 		store.set("sizes", opts.sizes);
+	if (opts.npv !== undefined)
+		store.set("npv", opts.npv);
+	// Spotify's expand button, and how often a name was saved
+	const button = { there: true, pressed: 0 };
+	const saves: string[] = [];
 	const hud = { up: true };
 	const css: string[] = [];
 	const log: string[] = [];
@@ -115,8 +121,15 @@ function rig(opts: t_rig_opts = {})
 			return () => void log.push("unwatched");
 		},
 		load: (n) => store.get(n) ?? null,
+		expand_npv: () =>
+		{
+			if (button.there)
+				button.pressed++;
+			return button.there;
+		},
 		save: (n, text) =>
 		{
+			saves.push(n);
 			if (text === null)
 				store.delete(n);
 			else
@@ -140,7 +153,8 @@ function rig(opts: t_rig_opts = {})
 	};
 	const mutate = (...names: string[]): void => on_root(names);
 	return { layout, grid, root, lib, main, right, player, pane, lyrics,
-		view, toast, store, hud, css, log, faded, f, sheet, npv, mutate };
+		view, toast, store, hud, css, log, faded, f, sheet, npv, mutate,
+		button, saves };
 }
 
 // the library as a strip on top, the rest side by side over the player
@@ -385,4 +399,60 @@ test("B13 off the default the lyrics screen's labels are not clipped", () =>
 	const d = rig();
 	d.layout.apply();
 	assert.doesNotMatch(d.sheet(), rule);
+});
+
+test("B15 the view's being up is saved, only when it changes", () =>
+{
+	const r = rig();
+	r.layout.apply();
+	r.npv(true);
+	r.layout.apply();
+	r.layout.apply();
+	assert.equal(r.store.get("npv"), "1");
+	r.npv(false);
+	r.layout.apply();
+	r.layout.apply();
+	assert.equal(r.store.has("npv"), false);
+	assert.deepEqual(r.saves.filter((n) => n === "npv"), ["npv", "npv"]);
+});
+
+test("B16 a view saved as up is opened once, when its button comes", () =>
+{
+	const r = rig({ npv: "1" });
+	r.button.there = false;
+	r.layout.apply();
+	r.f.fire_all();
+	assert.equal(r.store.get("npv"), "1", "not up yet is not closed");
+	r.button.there = true;
+	r.f.fire_all();
+	assert.equal(r.button.pressed, 1);
+	r.f.fire_all();
+	assert.equal(r.button.pressed, 1);
+	assert.equal(r.f.jobs.size, 0);
+});
+
+test("B16 nothing saved, or already up: the button is left alone", () =>
+{
+	const none = rig();
+	assert.equal(none.f.jobs.size, 0);
+	const up = rig({ npv: "1" });
+	up.npv(true);
+	up.f.fire_all();
+	assert.equal(up.button.pressed, 0);
+	assert.equal(up.f.jobs.size, 0);
+});
+
+test("B17 no button in 10 s: given up", () =>
+{
+	const r = rig({ npv: "1" });
+	r.button.there = false;
+	let looks = 0;
+	while (r.f.jobs.size && looks < 100)
+	{
+		assert.deepEqual([...r.f.jobs.values()].map((j) => j.ms), [250]);
+		r.f.fire_all();
+		looks++;
+	}
+	assert.equal(looks, 40);
+	assert.equal(r.button.pressed, 0);
 });

@@ -34,6 +34,8 @@ export type t_layout_el =
 	toggleAttribute(name: string, on: boolean): unknown;
 };
 
+export type t_layout_name = "layout" | "sizes" | "npv";
+
 export type t_layout_world =
 {
 	grid: () => t_layout_el | null;
@@ -43,8 +45,9 @@ export type t_layout_world =
 	grid_area: (el: t_layout_el) => string;
 	root: t_layout_el;
 	watch_root: (fn: (names: readonly string[]) => void) => () => void;
-	load: (name: "layout" | "sizes") => string | null;
-	save: (name: "layout" | "sizes", text: string | null) => void;
+	load: (name: t_layout_name) => string | null;
+	save: (name: t_layout_name, text: string | null) => void;
+	expand_npv: () => boolean;
 	write_css: (text: string) => void;
 	drop_css: () => void;
 	gone: () => Iterable<t_layout_el>;
@@ -83,6 +86,9 @@ export type t_layout =
 
 const SIZE_PROPS: readonly string[] = Object.freeze(
 	["--tui-hud-h", "--tui-hud-w", "--tui-player-w"]);
+// how long Spotify may take to show its expand button: looks x gap = 10 s
+const NPV_LOOKS = 40;
+const NPV_LOOK_MS = 250;
 
 export function layout_make(breaker: t_breaker, world: t_layout_world,
 	dissolver: t_dissolver): t_layout
@@ -205,6 +211,8 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 		if (!!view === was_npv_up)
 			return;
 		was_npv_up = !!view;
+		// kept for the next start
+		world.save("npv", view ? "1" : null);
 		if (view)
 			dissolver.play(view, "in");
 		else
@@ -357,6 +365,21 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 		if (names.some((n) => /cinema|transition/.test(n)))
 			soon();
 	}));
+
+	// the view was up when Spotify last ran: open it again with Spotify's own
+	// button, once. The button comes with Spotify's own first render, later
+	// than ours; none in time (the panel closed) is left at that
+	const restore_npv = (looks_left: number): void =>
+	{
+		breaker.later("npv-restore", () =>
+		{
+			if (is_npv_up() || world.expand_npv() || looks_left <= 1)
+				return;
+			restore_npv(looks_left - 1);
+		}, NPV_LOOK_MS);
+	};
+	if (world.load("npv") === "1")
+		restore_npv(NPV_LOOKS);
 
 	const dispose = (): void =>
 	{
@@ -524,7 +547,8 @@ export function layout_browser_world(owner_id: string,
 {
 	const sheet = document.createElement("style");
 	const root: unknown = document.documentElement;
-	const keys = { layout: `${owner_id}:layout`, sizes: `${owner_id}:sizes` };
+	const keys = { layout: `${owner_id}:layout`, sizes: `${owner_id}:sizes`,
+		npv: `${owner_id}:npv` };
 
 	sheet.id = `${owner_id}-layout`;
 	document.head.appendChild(sheet);
@@ -552,6 +576,14 @@ export function layout_browser_world(owner_id: string,
 				localStorage.removeItem(keys[name]);
 			else
 				localStorage.setItem(keys[name], text);
+		},
+		expand_npv: () =>
+		{
+			const b = document.querySelector<HTMLElement>(
+				"button[aria-label=\"Expand Now Playing view\"]");
+
+			b?.click();
+			return b !== null;
 		},
 		write_css: (text) =>
 		{
