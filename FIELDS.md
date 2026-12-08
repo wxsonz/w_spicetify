@@ -88,6 +88,12 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
   the tail's `dispose` `paint.dispose()`. `stats.fast` / `full` / `ramp` are still the
   wiring's, counted by the callback it gives `paint_browser_world`; `topBar` is the
   other callback (after a redo).
+- **sys/scan** (L, the structure tags and the scan queue): `tagged`, `pending`,
+  `scanTimer`, `rootEl` and `mo` now live inside the value `scan`, so `tagged` has one
+  writer. `dock` calls `scan.tag_grid()`, the first run and the tick
+  `scan.tag_structure()`, the history listener `scan.queue_root()` (600 ms after a
+  navigation), the tail's `dispose` `scan.dispose()`. It is given `grid`, `paint`
+  (`classify`, `ramp`) and `hover.probe_soon`.
 
 ## Shared state
 
@@ -103,8 +109,6 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
 | `redoRaf` | rAF id | – | gradients 611, 612, 625 | – | the pending redo frame (0: none) |
 | `ramps` | `WeakMap<Element, {top, bot}>` | `t_rgba` | entity 697, 710, 755 | gradients 646, 663 | pieces of the entity ramp, whose colours entity owns |
 | `rampSet` | `Set<Element>` | – | entity 698, 710, 755 | entity 747, 750 | the same pieces, iterable |
-| `tagged` | `Set<Element>` | – | entity 761–769; tail 1808 (clear) | tail 1807 | elements given structure attributes (`data-tui-grid` …) |
-| `pending`, `scanTimer` | `Set<Node>`, timer id | – | entity 772–786 | entity | roots queued for the next scan, and its timer |
 | `npvWas`, `npvCovered` | `boolean`, `t_leaf[]` | – | frames 1123 (declared); layout 1324, 1330 | frames 1130; layout 1323, 1326 | the expanded view was up at the last layout, and the panes it covered |
 | `frames` | `Map<pane def, {host, frame, t, f, tv, fv}>` | – | frames 1128, 1135, 1147 | frames 1134, 1138; tail 1805 | each pane's frame element and its last texts |
 | `footRaf` | rAF id | – | frames 1157–1158 | – | pending footer update |
@@ -131,7 +135,6 @@ Owned nodes and observers that one section makes and others use (created once; o
 | Name | Made in | Also used in |
 |---|---|---|
 | `style` | look 578 | tail 1810 |
-| `rootEl`, `mo` | entity 787–788 | tail 1781 (rescan root), 1791 |
 | `barMo` | frames 1169 | tail 1791 |
 | `layStyle`, `cinemaMo`, `handleBox`, `libBar`, `handleRo`, `dropEl` | layout | tail 1810, 1814 |
 | `layStyle`, `cinemaMo`, `handleBox`, `handleRo`, `vmeters`, `dropEl` | layout | tail 1810, 1814 |
@@ -139,7 +142,6 @@ Owned nodes and observers that one section makes and others use (created once; o
 TWO WRITERS: `tintEl`, `tintMissAt`: frames, tail (history listener)
 TWO WRITERS: `npvWas`, `npvCovered`: frames (declaration only), layout
 TWO WRITERS: `stats`: gradients, entity, hover, frames (each its own keys)
-TWO WRITERS: `tagged`: entity, tail (`dispose`; teardown only)
 
 ## Proposed `sys/` folders, and the order to cut them
 A proposal for the overseer and the owner; nothing here is changed yet. Each folder
