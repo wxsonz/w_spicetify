@@ -25,6 +25,7 @@ Differences from the book:
 - `tui-hud.ts`: the wiring file, and for now still the rest of the program (decisions/001)
 - `core/layout/`: the split tree of the five panes compiled to one CSS grid, and where
   Spotify's expanded now-playing view goes
+- `core/dither/`: 8×8 Bayer ordered dither as CSS image text (the dot size is an input)
 - `tests/`: mirrors `core/`
 - `tools/pin.mjs`: what the loaded extension sets in Spotify, as text (PROOF-3)
 - `tools/check/`: `contract_doc`, `no_cross`, `no_world`, run by `make check`

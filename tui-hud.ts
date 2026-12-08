@@ -8,6 +8,7 @@ import {
   AREA, LEAVES, NUM, LAYOUT_DEFAULT, layout_is_leaf, layout_valid, layout_prune, layout_moved,
   layout_compile, layout_grid_area, layout_takeover,
 } from "./core/layout/index.ts";
+import { dither_css } from "./core/dither/index.ts";
 
 (async function tuiHud() {
   const ID = "tui-hud";
@@ -48,30 +49,12 @@ import {
   // above t, i.e. down to (1 − t) of the height. 64 levels, each switching at its own height = no bands, and as
   // pure SVG (no viewBox, % heights) it fits any box at any size.
   const P = Math.max(1, Math.round(2 * devicePixelRatio)) / devicePixelRatio;
-  const BAYER = (() => { // 8×8 index matrix, values 0..63
-    let m = [[0]];
-    for (let n = 1; n < 8; n *= 2) m = [0, 1].flatMap((by) => m.map((row, y) => [0, 1].flatMap((bx) => row.map((v) => 4 * v + [[0, 2], [3, 1]][by][bx]))));
-    return m;
-  })();
-  const LEVELS = BAYER.flatMap((row, y) => row.map((v, x) => ({ x, y, t: (v + 0.5) / 64 })));
+  // the patterns themselves: core/dither; drawn once per fill and kind, kept here
   const dithers = new Map();
   // kind: "fade" (fill at the top → nothing at the bottom), "rise" (the reverse), or a number = even coverage
   const dither = (kind, fill = "#000") => {
     const key = `${fill}|${kind}`;
-    if (!dithers.has(key) && typeof kind === "number") { // even coverage: one pattern holding every dot below the level
-      const dots = LEVELS.filter(({ t }) => t < kind).map(({ x, y }) => `<rect x='${x * P}' y='${y * P}' width='${P}' height='${P}' fill='${fill}'/>`).join("");
-      dithers.set(key, `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='100%' height='100%'><defs><pattern id='p' width='${8 * P}' height='${8 * P}' patternUnits='userSpaceOnUse'>${dots}</pattern></defs><rect width='100%' height='100%' fill='url(#p)'/></svg>`)}")`);
-    }
-    if (!dithers.has(key)) {
-      let defs = "", body = "";
-      LEVELS.forEach(({ x, y, t }, i) => {
-        const span = kind === "fade" ? [0, 1 - t] : kind === "rise" ? [t, 1 - t] : t < kind ? [0, 1] : null;
-        if (!span || span[1] <= 0) return;
-        defs += `<pattern id='p${i}' width='${8 * P}' height='${8 * P}' patternUnits='userSpaceOnUse'><rect x='${x * P}' y='${y * P}' width='${P}' height='${P}' fill='${fill}'/></pattern>`;
-        body += `<rect y='${+(span[0] * 100).toFixed(3)}%' width='100%' height='${+(span[1] * 100).toFixed(3)}%' fill='url(#p${i})'/>`;
-      });
-      dithers.set(key, `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='100%' height='100%'><defs>${defs}</defs>${body}</svg>`)}")`);
-    }
+    if (!dithers.has(key)) dithers.set(key, dither_css(kind, fill, P));
     return dithers.get(key);
   };
   const M_LIGHT = dither(0.25);
