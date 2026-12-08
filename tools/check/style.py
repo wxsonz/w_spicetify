@@ -121,6 +121,51 @@ def strip_noise(text: str) -> str:
     return "".join(out)
 
 
+CSS_MARK = "/* css */"
+
+
+def template_text(text: str, i: int, found: set[int]) -> int:
+    """From just after a template's opening backtick: add the offsets of its literal
+    text (and of templates nested in its `${…}`) to found; the offset after its end."""
+    while i < len(text) and text[i] != "`":
+        if text.startswith("${", i):
+            i = template_code(text, i + 2, found)
+            continue
+        step = 2 if text[i] == "\\" else 1
+        found.update(k for k in range(i, i + step) if text[k] != "\n")
+        i += step
+    return i + 1
+
+
+def template_code(text: str, i: int, found: set[int]) -> int:
+    """From just after `${`: the offset after the `}` that closes it."""
+    depth = 1
+    while i < len(text) and depth:
+        ch = text[i]
+        if ch == "`":
+            i = template_text(text, i + 1, found)
+            continue
+        if ch in "\"'":
+            i += 1
+            while i < len(text) and text[i] != ch:
+                i += 2 if text[i] == "\\" else 1
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        i += 1
+    return i
+
+
+def css_offsets(text: str) -> set[int]:
+    """The offsets of the text of every template literal marked `/* css */`
+    (decisions/002): free of the column and tab rules."""
+    found: set[int] = set()
+    for m in re.finditer(re.escape(CSS_MARK) + r"\s*`", text):
+        template_text(text, m.end(), found)
+    return found
+
+
 def param_list(code: str, open_at: int) -> str:
     """The text between the parenthesis at open_at and its partner."""
     depth = 0
@@ -160,11 +205,16 @@ def main() -> int:
                 print(f"{rel}:1: missing top header comment (CODE-9)")
                 bad = 1
 
-        for idx, line in enumerate(lines, 1):
-            if line.startswith(" ") and not line.lstrip().startswith("*"):
+        css = css_offsets(text)
+        at = 0
+        for idx, line in enumerate(text.split("\n")[:len(lines)], 1):
+            own = "".join(c for k, c in enumerate(line, at) if k not in css)
+            in_css = at in css
+            at += len(line) + 1
+            if not in_css and line.startswith(" ") and not line.lstrip().startswith("*"):
                 print(f"{rel}:{idx}: leading spaces instead of tabs (CODE-10)")
                 bad = 1
-            col = len(line.expandtabs(4))
+            col = len(own.expandtabs(4))
             if col > 80:
                 print(f"{rel}:{idx}: {col} cols (>80, CODE-10)")
                 bad = 1
@@ -172,7 +222,8 @@ def main() -> int:
                 print(f"{rel}:{idx}: K&R brace instead of Allman (CODE-10)")
                 bad = 1
 
-        code = strip_noise(text)
+        code = strip_noise("".join(
+            " " if k in css else c for k, c in enumerate(text)))
         for pat in (FUNC_DEF, ARROW_DEF):
             for m in pat.finditer(code):
                 n = count_params(param_list(code, m.end() - 1))

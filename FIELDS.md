@@ -65,13 +65,16 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
   the history listener `hover.navigated()` (it used to write `cands` and `probeDirty`),
   the tail's `dispose` `hover.dispose()`. `stats.hoverRules` / `stats.kills` are still
   the wiring's, written by the callback it gives `hover_browser_world`.
+- **core/sheet** (G, the icons + dissolve keyframes + look sections): the stylesheet
+  text is `sheet_css(inputs)`, no state. The wiring measures each glyph once
+  (`glyphShift` over `sheet_glyphs()`, so `shiftCache` is gone), reads the three saved
+  sizes, and still makes and removes the `style` element.
 
 ## Shared state
 
 | Field | Type | Unit | Writer(s) | Readers | Meaning |
 |---|---|---|---|---|---|
 | `dithers` | `Map<"fill\|kind", css>` | – | dither 58, 62 | dither 63 | memo of `dither_css` |
-| `shiftCache` | `Map` | px | icons 112, 131 | icons 115 | memo of each glyph's centring shift |
 | `seen` | `WeakSet<Element>` | – | gradients 599, 665; entity 709, 756; tail 1781 (new set on navigation) | gradients 664 | elements already classified |
 | `touched` | `Set<Element>` | – | gradients 605, 629, 640, 655 | gradients 608, 667; tail 1806 | elements carrying our dither properties (and watched by `styleMo`) |
 | `info` | `WeakMap<Element, {c0, c1, inline, kind, dot, bg}>` | – | gradients 622, 631, 656, 685; entity 709 | gradients 615; entity 708 | a gradient's two ends and what was last written, for the fast recolour |
@@ -175,5 +178,4 @@ request, not a write into someone else's state).
 as `window.__tuiHud.stats`. What then stays in `tui-hud.ts` is the wiring: the
 intervals, the history listener calling each `*_navigated()`, the first run, and the
 `dispose` that calls each folder's. The stylesheet text (dissolve, look, icons) is
-pure given `dither` and `glyphShift`, so it is a candidate for `core/` rather than
-`sys/`: its own task.
+pure and is `core/sheet` (task G).
