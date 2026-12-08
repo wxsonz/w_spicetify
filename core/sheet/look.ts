@@ -143,7 +143,7 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
 [data-tui-pane="5"][data-tui-orient="col"] ${NOW} { position: absolute !important; inset: 14px 9px 5px !important; top: 14px !important;
   width: auto !important; height: auto !important; min-width: 0 !important; }
 [data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div { flex-direction: column !important; align-items: center !important; justify-content: center !important;
-  gap: 22px; height: 100% !important; padding: 16px 64px !important; box-sizing: border-box; }
+  gap: 18px; height: 100% !important; padding: 16px 52px !important; box-sizing: border-box; }
 [data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div { width: 100% !important; max-width: none !important; min-width: 0 !important; justify-content: center !important; flex: none !important; }
 [data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-widget-v2"] { flex-direction: column !important; align-items: center !important; gap: 10px; text-align: center; width: 100% !important; }
 [data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-widget-v2"] > :not([data-testid="cover-art-container"]) { justify-content: center; max-width: 100%; }
@@ -152,6 +152,19 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
 [data-tui-pane="5"][data-tui-orient="col"] ${NOW} [data-testid="cover-art-container"] :is(div, button, img) { width: 100% !important; height: 100% !important; }
 [data-tui-pane="5"][data-tui-orient="col"] ${NOW} [data-testid="cover-art-container"] img { content: var(--tui-cover); }
 [data-tui-pane="5"][data-tui-orient="col"] [data-testid="player-controls"] > :nth-child(2) { display: none !important; }
+/* the transport keys and the other keys each sit under a dashed rule with a small label, like the HUD's sections;
+   flex would squeeze the play key to a sliver between its two pairs, so every key keeps its size */
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} button { flex: none !important; }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div:not(:first-child) { position: relative; padding-top: 18px; border-top: 1px dashed var(--tui-line); }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div:not(:first-child)::before { position: absolute; top: -0.75em; left: 50%; translate: -50%;
+  padding: 0 1ch; background: var(--tui-bg); color: var(--tui-dim); font: 11px/1.5 var(--tui-font); letter-spacing: 0.12em !important; text-transform: uppercase; }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div:nth-child(2)::before { content: "transport"; }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div:nth-child(3)::before { content: "keys"; }
+/* only the mute key is left of the volume bar here (the right meter is the fader): a keycap like the rest, so the keys make one row */
+[data-tui-pane="5"][data-tui-orient="col"] [data-testid="volume-bar"] { width: auto !important; flex: none !important; margin: 0 2px !important; }
+[data-tui-pane="5"][data-tui-orient="col"] [data-testid="volume-bar-toggle-mute-button"] { box-sizing: border-box; width: 26px !important; height: 26px !important;
+  min-width: 0 !important; min-block-size: 0 !important; padding: 0 !important; border: 1px solid var(--tui-line) !important; color: var(--tui-fg) !important; }
+[data-tui-pane="5"][data-tui-orient="col"] [data-testid="volume-bar-toggle-mute-button"]:hover { background: var(--tui-sel) !important; }
 [data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div:last-child, [data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div:last-child > div { flex-wrap: wrap !important; justify-content: center !important; row-gap: 8px; }
 [data-tui-pane="5"][data-tui-orient="col"] [data-testid="volume-bar"] > div:not(:first-child), [data-tui-pane="5"][data-tui-orient="col"] [data-testid="volume-bar"]::after { display: none !important; }
 .tui-vm { display: none; position: absolute; top: 24px; bottom: 14px; width: 8ch; z-index: 3; flex-direction: column; align-items: center; gap: 6px;
@@ -159,12 +172,13 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
 [data-tui-orient="col"] > .tui-vm { display: flex; }
 .tui-vm.prog { left: 14px; } .tui-vm.vol { right: 14px; }
 .tui-vm .a { color: var(--tui-fg); }
-.tui-vm .m { flex: 1; width: 12px; box-sizing: border-box; border: 1px solid var(--tui-line); position: relative; cursor: pointer; touch-action: none; }
+.tui-vm .m { flex: 1; width: 10px; box-sizing: border-box; border: 1px solid var(--tui-line); position: relative; cursor: pointer; touch-action: none; }
 .tui-vm .m::before, .tui-vm .m i { content: ""; position: absolute; left: 1px; right: 1px;
-  -webkit-mask: linear-gradient(#000 0 5px, transparent 5px) 0 0 / 100% 7px repeat-y; mask: linear-gradient(#000 0 5px, transparent 5px) 0 0 / 100% 7px repeat-y; }
+  -webkit-mask: linear-gradient(#000 0 3px, transparent 3px) 0 0 / 100% 4px repeat-y; mask: linear-gradient(#000 0 3px, transparent 3px) 0 0 / 100% 4px repeat-y; }
 .tui-vm .m::before { top: 2px; bottom: 2px; background: color-mix(in srgb, var(--tui-dim) 35%, transparent); }
-.tui-vm .m i { background: var(--tui-hot); height: calc((100% - 4px) * var(--f, 0)); }
+.tui-vm .m i { background: linear-gradient(color-mix(in srgb, var(--tui-hot) 30%, transparent), var(--tui-hot)); height: calc((100% - 4px) * var(--f, 0)); }
 .tui-vm.prog .m i { top: 2px; }
+.tui-vm.vol .m i { background: linear-gradient(var(--tui-hot), color-mix(in srgb, var(--tui-hot) 30%, transparent)); }
 /* the fader fills from the bottom: its cells are counted from the bottom edge too, so fill and track line up */
 .tui-vm.vol .m i { bottom: 2px; }
 .tui-vm.vol .m::before, .tui-vm.vol .m i { -webkit-mask-position: 0 100%; mask-position: 0 100%; }
@@ -422,15 +436,16 @@ ${NOW} [data-testid="progress-bar-background"] { left: 2px !important; right: 2p
 ${NOW} [data-testid="volume-bar"] > div:not(:first-child) { width: 96px !important; flex: none; }
 [data-testid="progress-bar-background"], [data-testid="volume-bar"] [class*="background"] {
   height: 8px !important; background: transparent !important;
-  -webkit-mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px); }
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 4px); }
 [data-testid="progress-bar-background"] > div, [data-testid="volume-bar"] [class*="background"] > div {
   background: color-mix(in srgb, var(--tui-dim) 35%, transparent) !important; }
 [data-testid="progress-bar-background"] > div > div, [data-testid="volume-bar"] [class*="background"] > div > div {
-  background: var(--tui-hot) !important; }
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tui-hot) 30%, transparent), var(--tui-hot)) !important; }
 [data-testid="progress-bar-handle"] { display: none !important; }
 [data-testid="playback-position"], [data-testid="playback-duration"] { font-size: var(--tui-fs) !important; white-space: nowrap; }
 [data-testid="playback-position"], [data-testid="playback-duration"] { display: block !important; width: auto !important; min-width: 7ch; flex: none; position: static !important; line-height: 12px !important; }
-[data-testid="playback-position"] { text-align: right; }
+[data-testid="playback-position"] { text-align: right; color: var(--tui-fg) !important; }
+[data-testid="playback-duration"] { color: var(--tui-dim) !important; }
 [data-testid="playback-position"]::before, [data-testid="playback-duration"]::before { content: "["; }
 [data-testid="playback-position"]::after, [data-testid="playback-duration"]::after { content: "]"; }
 [data-testid="playback-position"] > *, [data-testid="playback-duration"] > * { display: inline !important; width: auto !important; height: auto !important; position: static !important; inset: auto !important; transform: none !important; }
