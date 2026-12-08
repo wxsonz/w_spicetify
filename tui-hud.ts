@@ -10,12 +10,13 @@ import {
 } from "./core/layout/index.ts";
 import { dither_css } from "./core/dither/index.ts";
 import {
-  colour_parse, colour_over, colour_css, colour_first_gradient, colour_gradient_ends, colour_ramp,
+  colour_parse, colour_over, colour_css,
 } from "./core/colour/index.ts";
 import { images_big_src } from "./core/images/index.ts";
 import { breaker_make, breaker_browser_world } from "./sys/breaker/index.ts";
 import { palette_make } from "./sys/palette/index.ts";
 import { dissolve_make } from "./sys/dissolve/index.ts";
+import { paint_make, paint_browser_world } from "./sys/paint/index.ts";
 import { hover_make, hover_browser_world } from "./sys/hover/index.ts";
 import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts";
 
@@ -575,168 +576,14 @@ ${dissolveCss}`;
     style: document.documentElement.style,
   }, new URL("/theme", HUD_URL).href);
 
-  // ---------- gradients → dither: find them by computed style (Spotify's class names are hashed) ----------
-  let seen = new WeakSet();
-  // colours and gradients: core/colour (old names kept until the style pass)
-  const rgba = colour_parse, over = colour_over, cssColor = colour_css, firstGradient = colour_first_gradient;
-  // The dither lives in custom properties that a stylesheet rule applies (see css): React rewrites an element's
-  // inline background-color when Spotify recolours the page (Home follows the hovered shortcut), which would replace
-  // inline declarations of ours, but it leaves custom properties alone.
-  const touched = new Set();
-  const stats = { fast: 0, full: 0, bar: 0, tintScans: 0, ramp: 0 }; // handler counters (window.__tuiHud.stats)
-  const styleMo = new MutationObserver(guard("styleMo", (ms) => { // Spotify rewrote a touched element's inline style: update it
-    for (const m of ms) if (touched.has(m.target)) redo.add(m.target);
-    // one run per frame. An element we know the gradient of, whose colour is Spotify's inline one, only needs that
-    // colour read again (no computed style, no layout); anything else is classified afresh
-    if (redo.size && !redoRaf) redoRaf = nextFrame("redo", () => {
-      redoRaf = 0; const l = [...redo]; redo.clear();
-      for (const el of l) {
-        if (!el.isConnected) continue;
-        const f = info.get(el);
-        if (f && el.style.backgroundColor) { stats.fast++; recolour(el, f); } else { stats.full++; classify(el, true); }
-      }
-      entityRamp();
-      topBar();
-    });
-  }));
-  const info = new WeakMap(); // el → { c0, c1 (the gradient's first and last stop), inline, kind, dot, bg } for the fast path
-  const curBg = new WeakMap(); // el → the fill colour we last put on it (what its computed background-color reads as)
-  const redo = new Set();
-  let redoRaf = 0;
-  const put = (el, img, col) => {
-    el.style.setProperty("--tui-dimg", img);
-    el.style.setProperty("--tui-dbg", col);
-    if (!touched.has(el)) { touched.add(el); styleMo.observe(el, { attributes: true, attributeFilter: ["style"] }); }
-    el.dataset.tuiDith = "";
-    delete el.dataset.tuiD2; info.delete(el); curBg.set(el, col);
-    el.style.removeProperty("--tui-dot");
-    styleMo.takeRecords(); // our own writes are not news
-  };
-  // the colour-independent form: element = bg, ::before = dots; writes only what changed
-  const put2 = (el, f, kind, dot, bg) => {
-    if (f.dot !== dot) { el.style.setProperty("--tui-dot", dot); f.dot = dot; }
-    if (f.bg !== bg) { el.style.setProperty("--tui-dbg", bg); f.bg = bg; curBg.set(el, bg); }
-    if (f.kind !== kind) { el.dataset.tuiD2 = kind; f.kind = kind; }
-    if (!touched.has(el)) { touched.add(el); styleMo.observe(el, { attributes: true, attributeFilter: ["style"] }); }
-    if ("tuiDith" in el.dataset) { delete el.dataset.tuiDith; el.style.removeProperty("--tui-dimg"); }
-    styleMo.takeRecords();
-  };
-  // a gradient's two end colours over the element's fill: dots of one on the other (fade: top dots on bottom; rise: bottom dots on top)
-  function recolour(el, f) {
-    const ov = ramps.get(el);
-    if (ov) return put2(el, f, "fade", cssColor(ov.top), cssColor(ov.bot)); // a piece of the entity ramp: its colours are ours
-    const r = colour_ramp(f.c0, f.c1, rgba(el.style.backgroundColor));
-    put2(el, f, r.kind, r.dot, r.bg);
-  }
-  const unput = (el) => {
-    el.style.removeProperty("--tui-dimg");
-    el.style.removeProperty("--tui-dbg");
-    el.style.removeProperty("--tui-dot");
-    touched.delete(el);
-    info.delete(el);
-    delete el.dataset.tuiDith;
-    delete el.dataset.tuiD2;
-  };
-  // a gradient's top and bottom colours (over the element's own fill) become one colour dithered over the other:
-  // lighting on a fill, a header fading into the page and a dark text-overlay on a picture all come out right
-  function classify(el, again) {
-    if (ramps.has(el)) return; // a piece of the entity ramp (entityRamp below owns its colours)
-    if (!again && seen.has(el)) return;
-    seen.add(el);
-    // a rescan: read Spotify's own gradient and colour (the page colour may have changed), so lift ours for a moment
-    const lifted = touched.has(el) && ("tuiDith" in el.dataset || "tuiD2" in el.dataset);
-    if (lifted) { delete el.dataset.tuiDith; delete el.dataset.tuiD2; }
-    const cs = getComputedStyle(el), bi = cs.backgroundImage, own = cs.backgroundColor;
-    const base = rgba(own);
-    const done = (img, col = own) => put(el, img, col);
-    if (!bi.includes("linear-gradient(")) { if (lifted) unput(el); return; }
-    const photo = bi.match(/url\("https?:[^"]+"\)/);
-    if (photo) return done(photo[0]); // overlay off, the picture stays sharp
-    // the shade laid over a header photo (artist pages): off too; the text gets its own box instead (css)
-    if (el.parentElement?.querySelector(':scope > [data-testid="background-image"]')) return done("none");
-    const ends = colour_gradient_ends(firstGradient(bi)); // top-to-bottom, two stops or more
-    if (!ends || el.getBoundingClientRect().height < 32) return done("none");
-    const ramp = colour_ramp(ends[0], ends[1], base);
-    // a positioned element without a ::before of its own can draw the dither from a pseudo-element (two colours + a
-    // shared mask); a static one (its pseudo would sit in the wrong box) or one using ::before keeps the inline SVG
-    const pe = cs.position !== "static" && ["none", "normal"].includes(getComputedStyle(el, "::before").content);
-    if (pe) {
-      const f = { c0: ends[0], c1: ends[1], inline: !!el.style.backgroundColor, kind: "", dot: "", bg: "" };
-      info.set(el, f);
-      el.style.removeProperty("--tui-dimg");
-      return put2(el, f, ramp.kind, ramp.dot, ramp.bg);
-    }
-    return done(dither(ramp.kind, ramp.dot), ramp.bg);
-  }
-  // ---------- entity pages: one long Bayer ramp from the header's colour to the page ----------
-  // Spotify draws the header as a fill (+ lighting / dark overlay layers) and, right under it, a second layer (the action
-  // bar band) that fades to the page: two dithers with a seam and a colour step between them. Here the pair is found
-  // (header + the band whose top is the header's bottom), and each piece gets its segment of ONE linear ramp
-  // (colour at its top / at its bottom, drawn by the usual two-colour dither), overlays inside the header get no dots.
-  // Pieces are found by structure and rect, never by class; the colours come from Spotify's own header colour.
-  const ramps = new WeakMap(); // el → { top, bot } colours forced on a dither piece
-  const rampSet = new Set();
-  const hexRgba = (h) => { const m = String(h).trim().match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/i); return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)).concat(m[2] ? parseInt(m[2], 16) / 255 : 1) : null; };
-  const spotifyFill = (e) => { // the colour Spotify gives a header layer: its inline fill, else its --background-base
-    const c = rgba(e.style.backgroundColor || "");
-    if (e.style.backgroundColor && c[3] > 0.9) return c;
-    const b = hexRgba(e.style.getPropertyValue("--background-base"));
-    return b && b[3] > 0.9 ? b : null;
-  };
-  const CLEAR = [0, 0, 0, 0];
-  function putRamp(el, top, bot) {
-    let f = info.get(el);
-    if (!f) { f = { c0: top, c1: bot, inline: false, kind: "", dot: "", bg: "" }; info.set(el, f); seen.add(el); }
-    ramps.set(el, { top, bot }); rampSet.add(el);
-    put2(el, f, "fade", cssColor(top), cssColor(bot));
-  }
-  function entityRamp() {
-    stats.ramp++;
-    const mv = document.querySelector("#main-view");
-    const now = new Set();
-    try {
-      const eh = mv?.querySelector('[data-testid="entity-header"]');
-      const photo = mv?.querySelector('[data-testid="background-image"]');
-      // the header: the entity header, or on photo pages the shade over the picture (that one stays unshaded)
-      const shade = !eh && photo ? photo.parentElement.querySelector(":scope > [data-tui-dith]") : null;
-      const head = eh ?? shade;
-      if (head) {
-        const hr = head.getBoundingClientRect();
-        const P = rgba(getComputedStyle(mv).backgroundColor);
-        // the fill: an absolute layer of the header carrying Spotify's header colour
-        let fillEl = null, T = null;
-        if (eh) for (const c of eh.children) {
-          const r = c.getBoundingClientRect();
-          if (r.width > 300 && r.height >= hr.height * 0.9 && getComputedStyle(c).position === "absolute" && (T = spotifyFill(c))) { fillEl = c; break; }
-        }
-        // the band: an absolute dithered layer whose top is the header's bottom
-        let band = null;
-        for (const c of mv.querySelectorAll("main [data-tui-d2]")) {
-          if (head.contains(c)) continue;
-          const r = c.getBoundingClientRect();
-          if (r.width > 300 && r.height > 60 && r.height < 500 && Math.abs(r.top - hr.bottom) <= 3 && getComputedStyle(c).position === "absolute") { band = c; break; }
-        }
-        T = T ?? (band ? spotifyFill(band) ?? rgba(band.style.getPropertyValue("--background-base")) : null);
-        if (T && T[3] > 0.9 && P[3] > 0.9 && band) {
-          const br = band.getBoundingClientRect();
-          const y0 = fillEl ? hr.top : br.top, span = Math.max(1, br.bottom - y0);
-          const at = (y) => [0, 1, 2].map((i) => T[i] + (P[i] - T[i]) * Math.min(1, Math.max(0, (y - y0) / span))).concat(1);
-          if (fillEl) {
-            const mid = at(hr.bottom);
-            putRamp(fillEl, T, mid); curBg.set(fillEl, T); // (the page tint reads the fill's colour: Spotify's, not the ramp's)
-            for (const c of eh.children) if (c !== fillEl && (c.hasAttribute("data-tui-d2") || c.hasAttribute("data-tui-dith") || rampSet.has(c)) && getComputedStyle(c).position === "absolute") putRamp(c, CLEAR, CLEAR);
-            putRamp(band, mid, P);
-          } else putRamp(band, over([T[0], T[1], T[2], 0.7], P), P); // under a photo / overscroll layer: Spotify's own 70 % tint, which is what lies above it
-          now.add(band); if (fillEl) { now.add(fillEl); for (const c of eh.children) if (rampSet.has(c)) now.add(c); }
-        }
-      }
-    } catch { /* keep what we had */ }
-    for (const el of [...rampSet]) if (!now.has(el)) { // no longer part of a ramp (new page): back to the plain scan
-      rampSet.delete(el); ramps.delete(el);
-      if (el.isConnected) { seen.delete(el); classify(el, true); }
-    }
-    styleMo.takeRecords();
-  }
+  // ---------- gradients → dither, and the entity pages' one ramp ----------
+  // sys/paint (the stylesheet above applies what it sets). The counters are the wiring's (window.__tuiHud.stats).
+  const stats = { fast: 0, full: 0, bar: 0, tintScans: 0, ramp: 0 };
+  const paint = paint_make(brk, paint_browser_world((key) => { stats[key]++; }, () => topBar(), P));
+  const entityRamp = paint.ramp;
+  // colours: core/colour (old names kept until the style pass)
+  const rgba = colour_parse, over = colour_over, cssColor = colour_css;
+
   // structure tags, set here instead of :has() in the stylesheet (a :has() is re-evaluated by every forced style recalc)
   const tagged = new Set();
   const tag = (el, a, on_) => { if (on_) { if (!el.hasAttribute(a)) { el.setAttribute(a, ""); tagged.add(el); } } else if (el.hasAttribute(a)) el.removeAttribute(a); };
@@ -756,8 +603,8 @@ ${dissolveCss}`;
     tagStructure();
     for (const n of roots) {
       if (!n.isConnected || n.closest?.(`[role="row"], #${ID}`)) continue;
-      classify(n);
-      for (const el of n.querySelectorAll(SCAN)) if (!el.closest('[role="row"]')) classify(el);
+      paint.classify(n);
+      for (const el of n.querySelectorAll(SCAN)) if (!el.closest('[role="row"]')) paint.classify(el);
     }
     entityRamp();
     hover.probe_soon();
@@ -895,7 +742,7 @@ ${dissolveCss}`;
   // The element it comes from is remembered (Home's band or the entity header's fill), so a recolour reads one inline
   // value instead of rescanning and measuring; the scan only runs again when that element is gone, at most every 2 s.
   let tintEl = null, tintMissAt = -1e9;
-  const fill = (e) => { const c = rgba(e.style.backgroundColor || curBg.get(e) || getComputedStyle(e).backgroundColor); return c[3] > 0.9 ? c : null; };
+  const fill = (e) => { const c = rgba(e.style.backgroundColor || paint.fill_of(e) || getComputedStyle(e).backgroundColor); return c[3] > 0.9 ? c : null; };
   function pageTint(bar) {
     const mv = document.querySelector("#main-view");
     if (!mv) return null;
@@ -1503,13 +1350,13 @@ ${dissolveCss}`;
   const PEV = ["onplaypause", "onvolume", "songchange"];
   for (const ev of PEV) { try { Spicetify.Player.addEventListener(ev, syncSoon); } catch { /* gone */ } }
   every("tick", () => { dock(); tagStructure(); applyLayout(); frameAll(); syncBar(); entityRamp(); topBar(); hud.tick(); }, 1000, 20);
-  const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { hover.navigated(); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { seen = new WeakSet(); queueScan(rootEl); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
+  const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { hover.navigated(); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { paint.navigated(); queueScan(rootEl); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
 
   disposeFn = function dispose() {
       if (brk.is_disposed()) return;
       brk.dispose(); // every interval, timer, frame and listener it started
       palette.dispose();
-      mo.disconnect(); barMo.disconnect(); styleMo.disconnect();
+      mo.disconnect(); barMo.disconnect();
       unlisten?.();
       for (const ev of PEV) { try { Spicetify.Player.removeEventListener(ev, syncSoon); } catch { /* gone */ } }
       document.querySelector(NOW)?.removeAttribute("data-tui-play");
@@ -1521,7 +1368,7 @@ ${dissolveCss}`;
       hover.dispose(); // its sheet, its marks, its head watch
       hud.dispose(); // its button, and the pane off the page
       for (const fr of frames.values()) { fr.frame.remove(); delete fr.host.dataset.tuiPane; }
-      for (const el of [...touched]) unput(el);
+      paint.dispose(); // its dithers and their watcher
       for (const e of tagged) for (const a of ["data-tui-grid", "data-tui-thead", "data-tui-sub", "data-tui-area"]) e.removeAttribute(a);
       tagged.clear();
       style.remove(); layStyle.remove(); dropEl.remove(); handleBox.remove(); libBar.remove(); handleRo.disconnect(); cinemaMo.disconnect();
