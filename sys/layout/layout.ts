@@ -277,6 +277,8 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 			css += moved_css(compiled);
 		if (view)
 			css += OPEN_VIEW_CSS;
+		if (view && is_plain)
+			css += PLAIN_COVERED_CSS;
 
 		/* 4. the collapsed (covers-only) library turns into a sideways shelf
 		   when it lies in a row */
@@ -438,6 +440,13 @@ const OPEN_VIEW_CSS =
 	+ "!important; }\n"
 	+ "[data-tui-grid] > [data-tui-pane=\"3\"] { overflow-clip-margin: 6px "
 	+ "!important; }\n";
+
+// on the default the panes under the view are not marked gone, and the top
+// half of a label of theirs would show above it
+const PLAIN_COVERED_CSS =
+	"[data-tui-grid] > :is([data-tui-area=\"left-sidebar\"], "
+	+ "[data-tui-area=\"main-view\"], [data-tui-area=\"right-sidebar\"]) > "
+	+ ".tui-frame { visibility: hidden !important; }\n";
 
 // the saved tree, checked where it comes in (CODE-6)
 function saved_tree(text: string | null): t_tree

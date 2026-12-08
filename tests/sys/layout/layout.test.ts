@@ -360,3 +360,16 @@ test("B14 back on the default, the overlay tags come off", () =>
 	r.layout.apply();
 	assert.equal(tags(), 0);
 });
+
+test("B13 on the default the covered panes' frames are hidden", () =>
+{
+	const hidden = /"right-sidebar"\]\) > \.tui-frame \{ visibility: hidden/;
+	const d = rig();
+	d.npv(true);
+	d.layout.apply();
+	assert.match(d.sheet(), hidden);
+	const r = rig({ layout: JSON.stringify(STRIP) });
+	r.npv(true);
+	r.layout.apply();
+	assert.doesNotMatch(r.sheet(), hidden);
+});
