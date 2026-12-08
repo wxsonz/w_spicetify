@@ -1,0 +1,514 @@
+// sys/layout: the five panes in any arrangement. A tmux-style split tree
+// (core/layout) is compiled to Spotify's own root grid (grid-template-areas
+// over its existing area names), so no React node is ever moved: only the
+// template changes. Panes that are not there (the HUD while hidden) are
+// pruned first.
+import type { t_breaker, t_handle } from "../breaker/index.ts";
+import type { t_dissolver } from "../dissolve/index.ts";
+import {
+	AREA, LEAVES, LAYOUT_DEFAULT, layout_valid, layout_prune, layout_staged,
+	layout_compile, layout_takeover, layout_grid_area,
+} from "../../core/layout/index.ts";
+import type {
+	t_leaf, t_tree, t_box, t_track, t_sizes, t_compiled,
+} from "../../core/layout/index.ts";
+
+export type t_layout_el =
+{
+	readonly id: string;
+	readonly isConnected: boolean;
+	readonly parentElement: t_layout_el | null;
+	readonly children: Iterable<t_layout_el>;
+	readonly dataset: { [key: string]: string | undefined };
+	readonly classList: { add: (...names: string[]) => void;
+		remove: (...names: string[]) => void };
+	readonly style:
+	{
+		getPropertyValue(name: string): string;
+		removeProperty(name: string): unknown;
+	};
+	hasAttribute(name: string): boolean;
+	getAttribute(name: string): string | null;
+	setAttribute(name: string, value: string): void;
+	removeAttribute(name: string): void;
+	toggleAttribute(name: string, on: boolean): unknown;
+};
+
+export type t_layout_world =
+{
+	grid: () => t_layout_el | null;
+	pane: t_layout_el;
+	hud_up: () => boolean;
+	by_id: (id: string) => t_layout_el | null;
+	grid_area: (el: t_layout_el) => string;
+	root: t_layout_el;
+	watch_root: (fn: (names: readonly string[]) => void) => () => void;
+	load: (name: "layout" | "sizes") => string | null;
+	save: (name: "layout" | "sizes", text: string | null) => void;
+	write_css: (text: string) => void;
+	drop_css: () => void;
+	gone: () => Iterable<t_layout_el>;
+	npv_changed: () => void;
+	applied: () => void;
+	sized: (el: t_layout_el) => void;
+};
+
+export type t_layout_inputs = Pick<t_layout_world,
+	"grid" | "pane" | "hud_up" | "npv_changed" | "applied" | "sized">;
+
+export type t_layout_grid =
+{
+	box: Partial<Record<t_leaf, t_box>>;
+	colT: readonly t_track[];
+	rowT: readonly t_track[];
+	cellAt: (col: number, row: number) => t_leaf | undefined;
+};
+
+export type t_layout =
+{
+	apply: () => void;
+	soon: () => void;
+	set_tree: (next: t_tree) => void;
+	tree: () => t_tree;
+	sizes: () => Readonly<t_sizes>;
+	last_grid: () => t_layout_grid | null;
+	pin_size: (axis: "w" | "h", key: string, px: number) => void;
+	save_sizes: () => void;
+	drop_size: (axis: "w" | "h", key: string) => void;
+	host_of: (leaf: t_leaf) => t_layout_el | null;
+	npv_takeover: () => t_layout_el | null;
+	check_npv: () => void;
+	dispose: () => void;
+};
+
+const SIZE_PROPS: readonly string[] = Object.freeze(
+	["--tui-hud-h", "--tui-hud-w", "--tui-player-w"]);
+
+export function layout_make(breaker: t_breaker, world: t_layout_world,
+	dissolver: t_dissolver): t_layout
+{
+	let tree = saved_tree(world.load("layout"));
+	const sizes = saved_sizes(world.load("sizes"));
+	// the grid children that carry each area (found by their own grid-area,
+	// so a pane whose content is gone still has its cell)
+	const host_cache = new Map<t_leaf, t_layout_el>();
+	const overlays = new Set<t_layout_el>();
+	const oriented = new Set<t_layout_el>();
+	let was_npv_up = false; // at the last layout
+	let npv_covered: readonly t_leaf[] = ["right"];
+	let css_key = "";
+	let grid_now: t_layout_grid | null = null;
+	let frame: t_handle = 0;
+
+	const is_default = (): boolean =>
+		JSON.stringify(tree) === JSON.stringify(LAYOUT_DEFAULT);
+
+	const host_of = (leaf: t_leaf): t_layout_el | null =>
+	{
+		const g = world.grid();
+		const cached = host_cache.get(leaf);
+		if (cached?.isConnected && cached.parentElement === g)
+			return cached;
+		host_cache.delete(leaf);
+		if (!g)
+			return null;
+		let by_id: t_layout_el | null = null;
+		if (leaf === "hud")
+			by_id = world.pane;
+		else if (leaf === "lib")
+			by_id = world.by_id("Desktop_LeftSidebar_Id");
+		else if (leaf === "main")
+			by_id = world.by_id("main-view");
+		let host: t_layout_el | null = null;
+		if (!by_id)
+		{
+			host = [...g.children]
+				.find((e) => world.grid_area(e) === AREA[leaf]) ?? null;
+		}
+		else if (by_id.parentElement === g)
+			host = by_id;
+		if (host)
+			host_cache.set(leaf, host);
+		return host;
+	};
+
+	const is_pane = (e: t_layout_el): boolean =>
+		LEAVES.some((k) => host_cache.get(k) === e) || e === world.pane
+		|| e.id === "global-nav-bar" || e.id === "Desktop_LeftSidebar_Id"
+		|| e.id === "main-view";
+
+	// Spotify's overlays (toasts, drop targets, lyrics cinema) are placed by
+	// the area names' lines; with the panes moved those lines are elsewhere,
+	// so they are pinned to the content region instead. Tagged once, from
+	// their own value
+	const tag_overlays = (g: t_layout_el): void =>
+	{
+		for (const e of g.children)
+		{
+			if (e.hasAttribute("data-tui-overlay")
+				|| e.hasAttribute("data-tui-pane") || is_pane(e)
+				|| Object.values(AREA).includes(world.grid_area(e)))
+				continue;
+			const area = world.grid_area(e);
+			if (!/left-sidebar|main-view|right-sidebar|now-playing-bar/
+				.test(area))
+				continue;
+			// Spotify's takeovers (the expanded now-playing view spans
+			// left-sidebar..right-sidebar; the lyrics cinema) take [2]'s
+			// cell, like a page; the rest (toasts, drop targets) keep to the
+			// whole content region
+			let kind = "all";
+			if (e.id === "lyrics-cinema")
+				kind = "main";
+			else if (/^left-sidebar \//.test(area))
+				kind = "npv";
+			e.setAttribute("data-tui-overlay", kind);
+			overlays.add(e);
+		}
+	};
+
+	// the expanded now-playing view: up by Spotify's own state on <html>
+	// (enter: pre → during → post; exit: pre → during → post, ~1 s each by
+	// its timers). Up from "during enter" (its content is in by then) until
+	// "pre exit", when it is hidden at once and the panes under it dissolve
+	// back
+	const is_npv_up = (): boolean =>
+		world.root.hasAttribute("data-cinema-npv-duringenter")
+		|| world.root.hasAttribute("data-cinema-npv-postenter");
+
+	const npv_takeover = (): t_layout_el | null =>
+	{
+		if (!is_npv_up())
+			return null;
+		const g = world.grid();
+		if (!g)
+			return null;
+		return [...g.children].find((e) =>
+			e.getAttribute("data-tui-overlay") === "npv"
+			|| (!e.hasAttribute("data-tui-overlay")
+				&& /^left-sidebar \//.test(e.dataset.tuiArea ?? ""))) ?? null;
+	};
+
+	// it came or went: dissolve it in, or what it uncovers
+	const npv_follow = (view: t_layout_el | null): void =>
+	{
+		if (!!view === was_npv_up)
+			return;
+		was_npv_up = !!view;
+		if (view)
+			dissolver.play(view, "in");
+		else
+		{
+			for (const leaf of npv_covered)
+			{
+				const host = host_of(leaf);
+				if (host)
+					dissolver.play(host, "in");
+			}
+		}
+		world.npv_changed(); // and give it its frame
+	};
+
+	const apply = (): void =>
+	{
+		/* 1. the panes that are there */
+		const g = world.grid();
+		if (!g || !g.hasAttribute("data-tui-grid"))
+			return;
+		const pruned = layout_prune(tree, (k) =>
+		{
+			if (k === "hud")
+				return world.pane.parentElement === g && world.hud_up();
+			return !!host_of(k);
+		});
+		if (!pruned)
+			return;
+
+		/* 2. boxes, tracks, cells and the grid-template text. Stage mode:
+		   while the expanded view is up, the HUD is a strip on the player.
+		   Computed, never stored */
+		const view = npv_takeover();
+		let shown = pruned;
+		if (view)
+			shown = layout_staged(pruned);
+		const compiled = layout_compile(shown, sizes);
+		const box = compiled.boxes;
+		// the HUD fills a row it was handed that way (its own height is then
+		// a minimum, not its size)
+		const is_filled = compiled.rows
+			.some((t) => t.filled && t.owner === "hud");
+		if (world.pane.hasAttribute("data-tui-fill") !== is_filled)
+			world.pane.toggleAttribute("data-tui-fill", is_filled);
+		grid_now = { box, colT: compiled.cols, rowT: compiled.rows,
+			cellAt: (i, j) => compiled.cells[j][i] };
+		const is_plain = is_default();
+		if (!is_plain)
+			tag_overlays(g);
+
+		/* 3. Spotify's takeovers, placed from the layout (not from its area
+		   names): the expanded view where core/layout puts it, the panes it
+		   covers hidden while it is up */
+		const take = layout_takeover(compiled);
+		const covers: readonly t_leaf[] = take?.covers ?? ["right"];
+		npv_follow(view);
+		for (const leaf of LEAVES)
+		{
+			const host = host_of(leaf);
+			const is_gone = !is_plain && !!view && covers.includes(leaf);
+			if (host && host.hasAttribute("data-tui-gone") !== is_gone)
+				host.toggleAttribute("data-tui-gone", is_gone);
+		}
+		npv_covered = covers;
+		let css = ".Root > div[data-tui-grid] { grid-template: "
+			+ `${compiled.template} !important; }\n`;
+		if (!is_plain)
+			css += moved_css(compiled);
+
+		/* 4. the collapsed (covers-only) library turns into a sideways shelf
+		   when it lies in a row */
+		const attrs = (Object.keys(box) as t_leaf[])
+			.map((k) => [k, (box[k] as t_box).o] as const);
+		const lib = host_of("lib");
+		if (lib)
+		{
+			const width = lib.style
+				.getPropertyValue("--left-sidebar-width");
+			const is_mini = (parseFloat(width) || 999) < 120;
+			if (lib.hasAttribute("data-tui-mini") !== is_mini)
+				lib.toggleAttribute("data-tui-mini", is_mini);
+			oriented.add(lib);
+		}
+
+		/* 5. write it, if it changed */
+		world.applied();
+		const key = css + JSON.stringify(attrs);
+		if (key === css_key)
+			return;
+		// (a drag recompiles once a frame: well under this)
+		if (breaker.runaway("layout", 150))
+			return;
+		css_key = key;
+		world.write_css(css);
+		for (const [leaf, orient] of attrs)
+		{
+			const host = host_of(leaf);
+			if (!host)
+				continue;
+			world.sized(host);
+			if (host.dataset.tuiOrient !== orient)
+				host.dataset.tuiOrient = orient;
+			oriented.add(host);
+		}
+	};
+
+	const soon = (): void =>
+	{
+		if (frame)
+			return;
+		frame = breaker.next_frame("layout", () =>
+		{
+			frame = 0;
+			apply();
+		});
+	};
+
+	const set_tree = (next: t_tree): void =>
+	{
+		if (!layout_valid(next))
+			return;
+		tree = next;
+		if (is_default())
+			world.save("layout", null);
+		else
+			world.save("layout", JSON.stringify(next));
+		apply();
+	};
+
+	const save_sizes = (): void =>
+	{
+		if (Object.keys(sizes.w).length || Object.keys(sizes.h).length)
+			world.save("sizes", JSON.stringify(sizes));
+		else
+			world.save("sizes", null);
+	};
+
+	// Spotify marks each step of its takeovers on <html>
+	// (data-cinema-npv-preenter … -postenter … -duringexit): the layout
+	// follows them at once (the view gets its cell, the panes under it go or
+	// come back)
+	const unwatch = world.watch_root(breaker.guard("cinemaMo", (names) =>
+	{
+		if (names.some((n) => /cinema|transition/.test(n)))
+			soon();
+	}));
+
+	const dispose = (): void =>
+	{
+		world.drop_css();
+		unwatch();
+		for (const e of overlays)
+			e.removeAttribute("data-tui-overlay");
+		for (const e of world.gone())
+			e.removeAttribute("data-tui-gone");
+		for (const e of oriented)
+		{
+			delete e.dataset.tuiOrient;
+			e.removeAttribute("data-tui-mini");
+		}
+		for (const name of SIZE_PROPS)
+			world.root.style.removeProperty(name);
+	};
+
+	return {
+		apply, soon, set_tree, save_sizes, host_of, npv_takeover, dispose,
+		tree: () => tree,
+		sizes: () => sizes,
+		last_grid: () => grid_now,
+		pin_size: (axis, key, px) =>
+		{
+			sizes[axis][key] = px;
+			soon();
+		},
+		drop_size: (axis, key) =>
+		{
+			if (!(key in sizes[axis]))
+				return;
+			delete sizes[axis][key];
+			save_sizes();
+		},
+		check_npv: () =>
+		{
+			if (!!npv_takeover() !== was_npv_up)
+				soon();
+		},
+	};
+}
+
+// Spotify hides main and slides the sidebars away while its view is
+// expanded, as the view covers them there; here it covers only the panes it
+// is placed over (data-tui-gone), the rest stay where they are. The view is a
+// pane here, not a full window: it keeps to its cell (Spotify pulls it up
+// under the nav and makes it taller) and the nav and player bar stay (Spotify
+// fades them out while the mouse rests). No slide: Spotify moves it in and
+// out; here it appears at once and dissolves
+const MOVED_CSS =
+	"#Desktop_LeftSidebar_Id { grid-area: left-sidebar !important; "
+	+ "transform: none !important; }\n"
+	+ "[data-tui-gone] { visibility: hidden !important; pointer-events: none "
+	+ "!important; }\n"
+	+ "[data-tui-gone] * { visibility: hidden !important; }\n"
+	+ "html[data-cinema-npv-postenter] #main-view:not([data-tui-gone]) { "
+	+ "display: flex !important; }\n"
+	+ "#main-view, #Desktop_LeftSidebar_Id, [data-tui-pane=\"3\"] { transform: "
+	+ "none !important; }\n"
+	+ "html:is([data-cinema-npv-preexit], [data-cinema-npv-duringexit]) "
+	+ "[data-tui-overlay=\"npv\"] { visibility: hidden !important; }\n"
+	+ ":is([data-tui-overlay=\"main\"], [data-tui-overlay=\"npv\"]) { margin: "
+	+ "0 !important; height: auto !important; align-self: stretch !important; "
+	+ "min-height: 0 !important; contain: size; overflow: clip !important; "
+	+ "transform: none !important; translate: none !important; transition: "
+	+ "none !important; }\n"
+	+ "[data-tui-grid]:has(> [data-tui-overlay][data-tui-pane]) > "
+	+ ":is(#global-nav-bar, [data-tui-pane]:not([data-tui-gone])),\n"
+	+ "[data-tui-grid]:has(> [data-tui-overlay][data-tui-pane]) "
+	+ ":is([data-testid=\"now-playing-bar\"], "
+	+ "[data-tui-overlay][data-tui-pane] > :first-child) { opacity: 1 "
+	+ "!important; visibility: visible !important; }\n";
+
+// the saved tree, checked where it comes in (CODE-6)
+function saved_tree(text: string | null): t_tree
+{
+	try
+	{
+		const tree: unknown = JSON.parse(text ?? "null");
+		if (layout_valid(tree))
+			return tree as t_tree;
+	}
+	catch
+	{
+		/* not JSON: the default */
+	}
+	return LAYOUT_DEFAULT;
+}
+
+function saved_sizes(text: string | null): t_sizes
+{
+	try
+	{
+		const v = JSON.parse(text ?? "null") as Partial<t_sizes> | null;
+		return { w: { ...(v?.w ?? {}) }, h: { ...(v?.h ?? {}) } };
+	}
+	catch
+	{
+		return { w: {}, h: {} };
+	}
+}
+
+// what a layout other than Spotify's own needs beside the grid template
+function moved_css(compiled: t_compiled): string
+{
+	const main = compiled.boxes.main;
+	const npv = layout_takeover(compiled)?.box;
+	let css = "[data-tui-overlay=\"all\"] "
+		+ "{ grid-area: 3 / 1 / -1 / -1 !important; }\n";
+
+	if (main)
+	{
+		css += "[data-tui-overlay=\"main\"] { grid-area: "
+			+ `${layout_grid_area(compiled, main)} !important; }\n`;
+	}
+	if (npv)
+	{
+		css += "[data-tui-overlay=\"npv\"] { grid-area: "
+			+ `${layout_grid_area(compiled, npv)} !important; }\n`;
+	}
+	return css + MOVED_CSS;
+}
+
+export function layout_browser_world(owner_id: string,
+	inputs: t_layout_inputs): t_layout_world
+{
+	const sheet = document.createElement("style");
+	const root: unknown = document.documentElement;
+	const keys = { layout: `${owner_id}:layout`, sizes: `${owner_id}:sizes` };
+
+	sheet.id = `${owner_id}-layout`;
+	document.head.appendChild(sheet);
+	return {
+		...inputs,
+		root: root as t_layout_el,
+		by_id: (id) =>
+		{
+			const el: unknown = document.getElementById(id);
+			return el as t_layout_el | null;
+		},
+		grid_area: (el) =>
+			getComputedStyle(el as unknown as Element).gridArea,
+		watch_root: (fn) =>
+		{
+			const mo = new MutationObserver((records) =>
+				fn(records.map((m) => m.attributeName ?? "")));
+			mo.observe(document.documentElement, { attributes: true });
+			return () => mo.disconnect();
+		},
+		load: (name) => localStorage.getItem(keys[name]),
+		save: (name, text) =>
+		{
+			if (text === null)
+				localStorage.removeItem(keys[name]);
+			else
+				localStorage.setItem(keys[name], text);
+		},
+		write_css: (text) =>
+		{
+			sheet.textContent = text;
+		},
+		drop_css: () => sheet.remove(),
+		gone: () =>
+		{
+			const els: unknown =
+				Array.from(document.querySelectorAll("[data-tui-gone]"));
+			return els as t_layout_el[];
+		},
+	};
+}

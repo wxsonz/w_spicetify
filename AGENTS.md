@@ -41,6 +41,7 @@ Differences from the book:
 - `sys/hud/`: audio-hud docked as pane [4]: its pane, iframe, player-bar button and Ctrl+Alt+H
 - `sys/meters/`: the seek and volume meters and big cover of a standing player pane, and the
   bar's play and volume tags
+- `sys/layout/`: the saved split tree applied to Spotify's root grid, and the expanded view's cell
 - `sys/shelf/`: the library in a row as a scaled shelf: 640 px covers, filter and sort bar
 - `sys/scan/`: tags Spotify's structure, and hands the nodes it adds to the painter in batches
 - `shared/spicetify.d.ts`: the `Spicetify` global, typed only as far as `sys/` uses it

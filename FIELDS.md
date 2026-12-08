@@ -103,6 +103,16 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
   frames gets the first as a function and asks layout to check itself
   (`check_layout`). `stats.bar` / `tintScans` are counted by a callback.
 
+- **sys/layout** (P, the layout section's first half): `layout` (the tree), `sizes`,
+  `hostCache`, `overlays`, `layKey`, `lastGrid`, `layRaf`, `oriented`, `npvWas`,
+  `npvCovered`, `layStyle` and `cinemaMo` now live inside the value `layout`. The
+  handles, drag and keys (still here) read `layout.tree()`, `sizes()`, `last_grid()` and
+  change them only by request: `set_tree`, `pin_size`, `save_sizes`, `drop_size` (they
+  used to write `sizes`). hud and the tick call `apply`, frames `npv_takeover` and
+  `check_npv`, shelf, meters and the handles `host_of`. It is given `grid`, the HUD's
+  pane and `is_up`, `footSoon`, `meters.place` + `handlesSoon` (`applied`) and
+  `handleRo.observe` (`sized`).
+
 ## Shared state
 
 | Field | Type | Unit | Writer(s) | Readers | Meaning |
@@ -117,15 +127,7 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
 | `redoRaf` | rAF id | – | gradients 611, 612, 625 | – | the pending redo frame (0: none) |
 | `ramps` | `WeakMap<Element, {top, bot}>` | `t_rgba` | entity 697, 710, 755 | gradients 646, 663 | pieces of the entity ramp, whose colours entity owns |
 | `rampSet` | `Set<Element>` | – | entity 698, 710, 755 | entity 747, 750 | the same pieces, iterable |
-| `npvWas`, `npvCovered` | `boolean`, `t_leaf[]` | – | layout | layout (frames asks through `check_layout`) | the expanded view was up at the last layout, and the panes it covered |
-| `layout` | `t_tree` (persisted: `tui-hud:layout`) | – | layout 1253, 1257 | layout 1254, 1305, 1720, 1755–1757 | the split tree of the panes |
-| `hostCache` | `Map<t_leaf, Element>` | – | layout 1263, 1267, 1271 | layout 1265, 1279 | the grid child that carries each pane |
-| `overlays` | `Set<Element>` | – | layout 1276, 1286 | tail 1811 | elements tagged `data-tui-overlay` |
-| `layKey` | `string` | – | layout 1292, 1360 | layout 1358 | key of the last grid written |
-| `lastGrid` | `{box, colT, rowT, cellAt}` | – | layout 1292, 1314 | layout 1386–1575 | the last compiled grid (for handles, resizing, drop) |
-| `layRaf`, `handleRaf` | rAF id | – | layout 1292–1293, 1381–1382 | – | pending layout / handle placement |
-| `oriented` | `Set<Element>` | – | layout 1298, 1353, 1367 | tail 1813 | panes given `data-tui-orient` |
-| `sizes` | `{w: {key: px}, h: {key: px}}` (persisted: `tui-hud:sizes`) | px | layout 1299, 1537–1538, 1576 | layout 1300, 1308, 1536 | pinned track sizes the user dragged |
+| `handleRaf` | rAF id | – | layout | – | pending handle placement |
 | `handleKey` | `string` | – | layout 1381, 1458, 1490, 1497 | layout 1489 | key of the handles last placed |
 | `shelfEl` | `Element \| null` | – | layout 1405, 1418 | layout 1454 | the library shelf's list, when scaled |
 | `vmHost`, `dragFrac` | `Element \| null`, `number \| null` | `dragFrac`: 0..1 | layout 1591, 1594, 1630, 1641 | layout 1600–1605 | where the meters sit; the seek / volume fraction while dragging |
@@ -138,8 +140,7 @@ Owned nodes and observers that one section makes and others use (created once; o
 | Name | Made in | Also used in |
 |---|---|---|
 | `style` | look 578 | tail 1810 |
-| `layStyle`, `cinemaMo`, `handleBox`, `libBar`, `handleRo`, `dropEl` | layout | tail 1810, 1814 |
-| `layStyle`, `cinemaMo`, `handleBox`, `handleRo`, `vmeters`, `dropEl` | layout | tail 1810, 1814 |
+| `handleBox`, `handleRo`, `dropEl` | layout | tail |
 
 TWO WRITERS: `stats`: gradients, entity, hover, frames (each its own keys)
 
