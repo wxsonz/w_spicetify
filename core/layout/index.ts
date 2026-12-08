@@ -7,4 +7,5 @@ export {
 	AREA, LEAVES, NUM, LAYOUT_DEFAULT,
 	layout_is_leaf, layout_valid, layout_prune, layout_moved,
 	layout_compile, layout_grid_area, layout_takeover,
+	layout_staged,
 } from "./layout.ts";

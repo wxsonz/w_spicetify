@@ -20,6 +20,8 @@ Nothing stored: pure functions over the trees and sizes it is given.
 - `layout_compile(tree, sizes) -> t_compiled`: each pane's box on a lattice of halvings, the
   column and row tracks, which pane each cell holds, and the `grid-template` text.
 - `layout_takeover(compiled) -> t_takeover | null`: where the expanded now-playing view goes.
+- `layout_staged(tree) -> t_tree`: the arrangement while that view is up (stage mode), to
+  be compiled in the saved tree's place and never stored.
 - `layout_grid_area(compiled, box) -> string`: a box as `grid-area` lines (after the
   banner and nav rows).
 
@@ -42,9 +44,11 @@ Nothing.
 - **B7** When compiled, then `template` lists the banner and nav rows, then one row of area
   names per row track with its size, then ` / ` and the column sizes.
 - **B8** When the view is expanded, then it takes the largest rectangle of whole panes that
-  holds `right`, leaves `player` out and cuts no other pane; its `covers` are those panes. In
-  Spotify's own layout that is everything above the player (`lib main right hud`). Without
-  `right`: `null`.
+  holds `right`, leaves `player` and `hud` out and cuts no other pane; its `covers` are those
+  panes. In Spotify's own layout that is `lib main right`. Without `right`: `null`.
+- **B9** When staged, then the HUD is docked as a strip on top of the player and nothing else
+  moves relative to each other (Spotify's own layout stays as it is); without the HUD or
+  without the player, the tree is returned unchanged.
 
 ## Rules here
 - Pure: no DOM, clock or storage (`tools/check/no_world.py`).
