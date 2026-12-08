@@ -14,10 +14,21 @@ tested or read on its own, and layout bugs ("hardcoded, not following the layout
   in git); `install.sh` builds and links that file. Book TS-1; exact versions, lockfile in git.
 - `typescript` 7.0.2 and `@types/node` for `tsc --noEmit` (TS-4).
 - The folders are cut out of `tui-hud.ts` one at a time, each step pinned with
-  `tools/pin.mjs` (PROOF-3). Until `tui-hud.ts` is only wiring, it is not in `tsconfig.json`:
-  typing 1,900 lines of DOM code in one go would be a rewrite, not a move.
-- Bends TS-8 / CODE-10 for now: the moved code keeps its style; a style-only pass follows.
+  `tools/pin.mjs` (PROOF-3).
+- Bends CODE-10 in one name: the wiring file is `tui-hud.ts`, not `tui_hud.ts`: it is the
+  extension's name, as in the `build/tui-hud.js` that Spicetify loads.
 
 ## Why
 The owner chose TypeScript + esbuild (2026-12-09). The bundle of the unchanged file pinned
 byte-identical to the old file in the running Spotify (styles, attributes, variables).
+
+## Result (2026-12-09)
+- The single file of 1,856 lines is now 216 lines of wiring. The rest is in
+  `core/` (colour, dither, images, layout, palette, sheet) and `sys/` (arrange, breaker,
+  dissolve, frames, hover, hud, layout, meters, paint, palette, scan, sheet, shelf),
+  each with a contract and tests.
+- `tui-hud.ts` is typechecked and in the house style, like the folders.
+- The pins showed that the moves did not change what the extension sets in Spotify
+  (stylesheets, `data-tui-*`, `--tui-*`, the shelf pictures), in the states pinned.
+  Where a step changed something on purpose, its commit says so. Pins do not show how it
+  behaves under the mouse: that is covered by tests on fake worlds and a few live checks.

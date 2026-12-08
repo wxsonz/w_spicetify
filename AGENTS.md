@@ -10,9 +10,6 @@ Check command: `make check`. One folder's tests: `node --test "tests/<path>/*.te
 Differences from the book:
 - The browser bundle is one file Spotify loads: `build/tui-hud.js`, made by esbuild from
   `tui-hud.ts` (decisions/001).
-- `tui-hud.ts` is the wiring only; it is not typechecked until the style pass
-  (decisions/001).
-- Style is still K&R / 2 spaces / camelCase in `tui-hud.ts`; CODE-10 comes in its own pass.
 
 ## Run and check
 - `node dev.mjs`: build, then hot-load into the running Spotify (DevTools port 9223)
@@ -23,8 +20,9 @@ Differences from the book:
 - `./install.sh`: build, link `build/tui-hud.js` into Spicetify, run the HUD server with Spotify
 
 ## Layout (one job per folder; each has a CONTRACT.md and an index.ts)
-- `tui-hud.ts`: the wiring file (not typechecked yet, decisions/001)
-- `FIELDS.md`: the state in `tui-hud.ts`, who writes and reads it, and the proposed `sys/` cuts
+- `tui-hud.ts`: the wiring file
+- `FIELDS.md`: the wiring map: what each `sys/` folder is given and publishes, shared fields,
+  startup and dispose order
 - `core/layout/`: the split tree of the five panes compiled to one CSS grid, and where
   Spotify's expanded now-playing view goes
 - `core/dither/`: 8×8 Bayer ordered dither as CSS image text (the dot size is an input)
@@ -46,7 +44,8 @@ Differences from the book:
 - `sys/arrange/`: the resize handles, title drag-to-dock and move keys, as requests to layout
 - `sys/shelf/`: the library in a row as a scaled shelf: 640 px covers, filter and sort bar
 - `sys/scan/`: tags Spotify's structure, and hands the nodes it adds to the painter in batches
-- `shared/spicetify.d.ts`: the `Spicetify` global, typed only as far as `sys/` uses it
+- `shared/spicetify.d.ts`: the `Spicetify` global, typed only as far as it is used
+- `shared/window.d.ts`: `window.__tuiHud` and its counters
 - `tests/`: mirrors `core/` and `sys/` (`tests/sys/fake_world.ts`: the fake breaker world they share)
 - `tools/pin.mjs`: what the loaded extension sets in Spotify, as text (PROOF-3)
 - `tools/check/`: `contract_doc`, `no_cross`, `no_world`, `style`, run by `make check`

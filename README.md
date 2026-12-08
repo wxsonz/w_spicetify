@@ -30,9 +30,10 @@ make pin > a.txt        # what it sets in the running Spotify, to diff before / 
 ./install.sh --remove
 ```
 
-**Code:** `tui-hud.ts` is the source; esbuild bundles it (and the folders it uses) into
-`build/tui-hud.js`, the one file Spotify loads (not in git). How the code is laid out and the
-rules it follows: [AGENTS.md](AGENTS.md), [decisions/](decisions/).
+**Code:** TypeScript, one job per folder: `core/` is the pure logic, `sys/` does each job in
+Spotify's page, and `tui-hud.ts` only wires them ([FIELDS.md](FIELDS.md)). esbuild bundles it all
+into `build/tui-hud.js`, the one file Spotify loads (not in git). The folders and the rules they
+follow: [AGENTS.md](AGENTS.md), [decisions/](decisions/).
 
 **In Spotify**
 - `Ctrl+Alt+H` or the bars button in the player bar shows/hides the HUD. Hidden = the iframe is removed, so
