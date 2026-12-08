@@ -82,6 +82,9 @@ export function meters_make(breaker: t_breaker, world: t_meters_world)
 	let host: t_meters_host | null = null;
 	let drag_frac: number | null = null;
 	const covered = new Set<t_meters_host>();
+	// takes a running drag's listeners off; not breaker.on, whose undo list
+	// would grow with every drag
+	const drags = new Set<() => void>();
 
 	const sync = (): void =>
 	{
@@ -191,6 +194,7 @@ export function meters_make(breaker: t_breaker, world: t_meters_world)
 			meter.track.removeEventListener("pointermove", move);
 			meter.track.removeEventListener("pointerup", up);
 			meter.track.removeEventListener("pointercancel", cancel);
+			drags.delete(stop);
 		};
 		const up = (ev: Event): void =>
 		{
@@ -212,6 +216,7 @@ export function meters_make(breaker: t_breaker, world: t_meters_world)
 		meter.track.addEventListener("pointermove", move);
 		meter.track.addEventListener("pointerup", up);
 		meter.track.addEventListener("pointercancel", cancel);
+		drags.add(stop);
 	};
 
 	const wheel = (e: Event): void =>
@@ -293,6 +298,8 @@ export function meters_make(breaker: t_breaker, world: t_meters_world)
 
 	const dispose = (): void =>
 	{
+		for (const stop of drags)
+			stop();
 		for (const [event, fn] of heard)
 		{
 			try

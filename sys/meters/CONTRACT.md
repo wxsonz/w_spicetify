@@ -7,7 +7,7 @@ play and volume tags.
 
 ## Owns
 Per value (no module state): the host the meters sit in, the seek fraction while
-dragging, the hosts given `--tui-cover`; the two meters (`.tui-vm`), and the
+dragging, the drags in progress, the hosts given `--tui-cover`; the two meters (`.tui-vm`), and the
 `data-tui-play` / `data-tui-vol` tags.
 
 ## Publishes (only through `index.ts`)
@@ -48,6 +48,8 @@ dragging, the hosts given `--tui-cover`; the two meters (`.tui-vm`), and the
   the cover too. A player that throws changes nothing.
 - **B10** `dispose` removes both meters, every cover and tag, and its player
   listeners.
+- **B11** When disposed mid-drag, then the drag's listeners are gone and a release
+  seeks nothing (and a move sets no volume).
 
 ## Rules here
 - The page and Spicetify are reached only through the world.

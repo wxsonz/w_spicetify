@@ -1,4 +1,4 @@
-// tests for sys/meters, one per contract behaviour (B1..B10), on a fake
+// tests for sys/meters, one per contract behaviour (B1..B11), on a fake
 // player, meters, pane and bar (PROOF-9)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -254,4 +254,18 @@ test("B10 dispose leaves no meter, cover, tag or listener", () =>
 	assert.equal(r.vol.connected, false);
 	assert.deepEqual(r.tags, { play: null, vol: null, cover: "" });
 	assert.equal(r.count(), 0);
+});
+
+test("B11 a dispose mid-drag drops the drag's listeners", () =>
+{
+	const r = rig();
+	send(r.prog, "pointerdown", 10);
+	send(r.vol, "pointerdown", 25, { pointerId: 2 });
+	r.brk.dispose();
+	r.meters.dispose();
+	send(r.prog, "pointermove", 20);
+	send(r.vol, "pointermove", 50);
+	send(r.prog, "pointerup", 30);
+	send(r.vol, "pointerup", 75);
+	assert.deepEqual(r.calls, ["volume 0.75"]);
 });
