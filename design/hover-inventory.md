@@ -1,7 +1,9 @@
 # Spotify 1.3.8 hover (and state) animation inventory
 
-Captured 2026-11-20 from the live client (38 stylesheets, 0 cross-origin skips), read-only. Raw data: `hover-inventory.json`
-(every hover-ish rule with props, @media/@layer context, sheet, and live match info; plus all keyframes and animation rules).
+Captured 2026-11-20 from the live client (38 stylesheets, 0 cross-origin skips), read-only. The raw data was
+`hover-inventory.json` (every hover-ish rule with props, @media/@layer context, sheet, and live match info; plus all
+keyframes and animation rules). It was a dump of Spotify's own stylesheets, so it was removed on 2026-12-09; it is in
+this repo's history at `c386feb`.
 
 ## Counts
 

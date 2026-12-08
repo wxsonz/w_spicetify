@@ -1,5 +1,10 @@
 # Necklace handoff: making the rhythm necklace detect reliably (2026-12-01)
 
+> **Moved out of this repo's code (2026-12-09).** This note is audio-hud's, and audio-hud has applied it
+> (`b318592` necklace redesign, `a81586e` namer). The lab it describes, `design/necklace-lab/`, imported the old
+> `audio-hud/dsp.ts`, which no longer exists, so it was removed; it is in this repo's history at `c386feb`.
+> The note itself moves to audio-hud's `docs/` next.
+
 For the audio-hud migration owner. **Apply after the `dsp/engine` port has passed its golden tests**, as a separate
 change. The port must match the old output first (PROOF-3); this note changes that output on purpose.
 Written by the spicetify-theme team. Nothing in `../audio-hud` or `../audio-hud@code-book` was edited.
