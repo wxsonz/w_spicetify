@@ -12,9 +12,9 @@ import { dither_css } from "./core/dither/index.ts";
 import {
   colour_parse, colour_over, colour_css, colour_first_gradient, colour_gradient_ends, colour_ramp,
 } from "./core/colour/index.ts";
-import { palette_from_theme } from "./core/palette/index.ts";
 import { images_big_src } from "./core/images/index.ts";
 import { breaker_make, breaker_browser_world } from "./sys/breaker/index.ts";
+import { palette_make } from "./sys/palette/index.ts";
 
 (async function tuiHud() {
   const ID = "tui-hud";
@@ -564,19 +564,12 @@ ${dissolveCss}`;
   document.head.appendChild(style);
 
   // ---------- ANSI palette from huewire (via the HUD server, which already serves it to the HUD) ----------
-  let themeText = "";
-  async function pollTheme() {
-    try {
-      const txt = await (await fetch(new URL("/theme", HUD_URL), { cache: "no-store" })).text();
-      if (txt === themeText) return;
-      themeText = txt;
-      // the six accents of the scheme in use: core/palette
-      const pal = palette_from_theme(txt, matchMedia("(prefers-color-scheme: dark)").matches);
-      if (!pal) return;
-      const root = document.documentElement.style;
-      for (const [k, c] of Object.entries(pal)) root.setProperty(`--tui-${k}`, c);
-    } catch { /* server down: keep the fallbacks */ }
-  }
+  // polled every 3 s from the first run on, through the breaker: sys/palette (its dispose takes the six accents off)
+  const palette = palette_make(brk, {
+    fetch_text: async (url) => (await fetch(url, { cache: "no-store" })).text(),
+    is_dark: () => matchMedia("(prefers-color-scheme: dark)").matches,
+    style: document.documentElement.style,
+  }, new URL("/theme", HUD_URL).href);
 
   // ---------- gradients → dither: find them by computed style (Spotify's class names are hashed) ----------
   let seen = new WeakSet();
@@ -1748,7 +1741,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   applyLayout();
   frameAll();
   if (shown) void connect();
-  void pollTheme();
+  palette.start();
   // mirror play state and volume onto the bar, for the glyph before the title and the number by the volume meter
   const syncBar = () => {
     const bar = document.querySelector(NOW);
@@ -1764,12 +1757,12 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   const PEV = ["onplaypause", "onvolume", "songchange"];
   for (const ev of PEV) { try { Spicetify.Player.addEventListener(ev, syncSoon); } catch { /* gone */ } }
   every("tick", () => { dock(); tagStructure(); applyLayout(); frameAll(); syncBar(); entityRamp(); topBar(); if (shown && !frame) void connect(); else void alive(); }, 1000, 20);
-  every("theme", () => { void pollTheme(); }, 3000, 20);
   const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { for (const c of cands.values()) if (c.state === "no") c.state = ""; probeDirty = true; later("h-probe", probeSoon, 900); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { seen = new WeakSet(); queueScan(rootEl); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
 
   disposeFn = function dispose() {
       if (brk.is_disposed()) return;
       brk.dispose(); // every interval, timer, frame and listener it started
+      palette.dispose();
       mo.disconnect(); barMo.disconnect(); styleMo.disconnect(); headMo.disconnect();
       unlisten?.();
       for (const ev of PEV) { try { Spicetify.Player.removeEventListener(ev, syncSoon); } catch { /* gone */ } }
@@ -1801,7 +1794,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
       for (const [ev, f] of [["onprogress", vmProgress], ["songchange", vmSong], ["onvolume", vmSong]]) { try { Spicetify.Player.removeEventListener(ev, f); } catch { /* gone */ } }
       for (const k of ["--tui-page", "--tui-page-dark"]) document.querySelector("#main-view")?.style.removeProperty(k);
       document.querySelector("#main-view")?.removeAttribute("data-tui-photo");
-      for (const k of ["--tui-hud-h", "--tui-hud-w", "--tui-player-w", "--tui-red", "--tui-green", "--tui-yellow", "--tui-blue", "--tui-magenta", "--tui-cyan"]) document.documentElement.style.removeProperty(k);
+      for (const k of ["--tui-hud-h", "--tui-hud-w", "--tui-player-w"]) document.documentElement.style.removeProperty(k);
   };
   window.__tuiHud = { show, stats, dispose: () => disposeFn() };
 })();

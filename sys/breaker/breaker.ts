@@ -99,6 +99,11 @@ export function breaker_make(world: t_world, on_trip: () => void): t_breaker
 
 	const cancel = (h: t_handle): void =>
 	{
+		if (intervals.delete(h))
+		{
+			world.clear_interval(h);
+			return;
+		}
 		world.clear_timeout(h);
 		timeouts.delete(h);
 	};

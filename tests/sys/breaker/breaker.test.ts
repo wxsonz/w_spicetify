@@ -144,20 +144,23 @@ test("B4 dispose removes the listeners on added", () =>
 	assert.equal(heard, 2);
 });
 
-test("B5 cancel clears a timeout; fired ones are no longer pending", () =>
+test("B5 cancel clears a timeout or interval; fired ones are gone", () =>
 {
 	const f = fake();
 	const b = breaker_make(f.world, () => undefined);
 	let fired = 0;
 	const t = b.later("t", () => fired++, 10);
+	const e = b.every("e", () => fired++, 10);
 	b.cancel(t);
-	assert.deepEqual(f.cleared, [t]);
+	b.cancel(e);
+	assert.deepEqual(f.cleared, [t, e]);
+	assert.equal(f.pending.size, 0);
 	b.later("u", () => fired++, 10);
 	b.next_frame("f", () => fired++);
 	f.fire_all();
 	assert.equal(fired, 2);
 	b.dispose();
-	assert.deepEqual(f.cleared, [t], "nothing left to clear");
+	assert.deepEqual(f.cleared, [t, e], "nothing left to clear");
 });
 
 test("B6 guard keeps this and the arguments, and returns the value", () =>

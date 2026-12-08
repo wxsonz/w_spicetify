@@ -41,6 +41,10 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
   listeners; the tail's `dispose` calls it first. `disposeFn` stays in the wiring
   (breaker section; set in the tail, called by the breaker on a trip and by
   `window.__tuiHud.dispose`). The `tick` and `theme` intervals go through `every`.
+- **sys/palette** (D2): `themeText` now lives inside the poller value `palette`
+  (palette section). The first run calls `palette.start()` (one poll, then every 3 s
+  through the breaker); the tail's `dispose` calls `palette.dispose()`, which takes the
+  six `--tui-<accent>` properties off (the tail's own list no longer names them).
 
 ## Shared state
 
@@ -48,7 +52,6 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
 |---|---|---|---|---|---|
 | `dithers` | `Map<"fill\|kind", css>` | – | dither 58, 62 | dither 63 | memo of `dither_css` |
 | `shiftCache` | `Map` | px | icons 112, 131 | icons 115 | memo of each glyph's centring shift |
-| `themeText` | `string` | – | palette 584, 589 | palette 588 | the last `/theme` text applied |
 | `seen` | `WeakSet<Element>` | – | gradients 599, 665; entity 709, 756; tail 1781 (new set on navigation) | gradients 664 | elements already classified |
 | `touched` | `Set<Element>` | – | gradients 605, 629, 640, 655 | gradients 608, 667; tail 1806 | elements carrying our dither properties (and watched by `styleMo`) |
 | `info` | `WeakMap<Element, {c0, c1, inline, kind, dot, bg}>` | – | gradients 622, 631, 656, 685; entity 709 | gradients 615; entity 708 | a gradient's two ends and what was last written, for the fast recolour |

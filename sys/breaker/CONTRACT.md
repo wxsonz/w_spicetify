@@ -24,7 +24,8 @@ the listeners `on` added.
 - The breaker's functions (closures: they can be taken out of the value):
   - `runaway(name, limit = 300) -> boolean`: count one call of `name`; true when dead.
   - `guard(name, fn, limit?)`: `fn` behind `runaway`, keeping `this` and arguments.
-  - `later(name, fn, ms) -> t_handle`, `cancel(handle)`: a guarded timeout.
+  - `later(name, fn, ms) -> t_handle`: a guarded timeout.
+  - `cancel(handle)`: clears a timeout from `later` or an interval from `every`.
   - `next_frame(name, fn) -> t_handle`: a guarded animation frame.
   - `every(name, fn, ms, limit?) -> t_handle`: a guarded interval.
   - `on(target, type, fn, options?)`: `addEventListener`, undone by `dispose`.
@@ -43,8 +44,8 @@ Nothing (the world is passed in).
 - **B3** `dispose` clears every pending timeout, interval and frame (their callbacks never
   run), marks the breaker dead and disposed, and runs once only.
 - **B4** `dispose` removes every listener `on` added.
-- **B5** `cancel` clears a timeout; a timeout or frame that has fired is no longer
-  pending (dispose doesn't clear it again).
+- **B5** `cancel` clears a timeout or an interval; a timeout or frame that has fired is
+  no longer pending (dispose doesn't clear it again).
 - **B6** `guard` passes `this` and the arguments through and returns `fn`'s value.
 
 ## Rules here
