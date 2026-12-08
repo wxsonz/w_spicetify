@@ -1,4 +1,4 @@
-// tests for sys/layout, one per contract behaviour (B1..B11), on a fake root
+// tests for sys/layout, one per contract behaviour (B1..B12), on a fake root
 // grid, fake storage and a breaker on a fake world (PROOF-9)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -306,4 +306,20 @@ test("B11 dispose takes everything off", () =>
 	}
 	assert.deepEqual([...r.root.vars.keys()], []);
 	assert.ok(r.log.includes("drop css") && r.log.includes("unwatched"));
+});
+
+test("B12 only sound sizes under known keys are read", () =>
+{
+	const saved = "{\"w\":{\"lib:col\":200,\"main:col\":\"90\","
+		+ "\"right:col\":-5,\"hud:col\":0,\"player:col\":1e999,"
+		+ "\"lib:up\":10,\"nobody:col\":10,\"__proto__\":10},"
+		+ "\"h\":{\"lib:row\":100,\"main:row\":null},\"z\":{}}";
+	const r = rig({ sizes: saved });
+	assert.deepEqual(r.layout.sizes(),
+		{ w: { "lib:col": 200 }, h: { "lib:row": 100 } });
+	for (const odd of ["{\"w\":5,\"h\":\"abc\"}", "[1]", "7"])
+	{
+		assert.deepEqual(rig({ sizes: odd }).layout.sizes(),
+			{ w: {}, h: {} });
+	}
 });

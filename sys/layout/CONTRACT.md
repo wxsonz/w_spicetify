@@ -63,6 +63,8 @@ the observer of `<html>`. On the page: `data-tui-overlay`, `data-tui-gone`,
   `drop_size` do, and no sizes at all removes the storage.
 - **B11** `dispose` removes the sheet, every `data-tui-overlay`, `data-tui-gone`,
   `data-tui-orient`, `data-tui-mini`, the three size properties, and stops watching.
+- **B12** Of the saved sizes only finite, positive numbers under a known
+  `<pane>:<orient>` key (`orient`: `row` or `col`) are kept; the rest is dropped.
 
 ## Rules here
 - Spotify's nodes are tagged, never moved: only the grid template changes.

@@ -431,17 +431,36 @@ function saved_tree(text: string | null): t_tree
 	return LAYOUT_DEFAULT;
 }
 
+// only finite, positive numbers under a pane's `<leaf>:<orient>` key: what
+// goes into the grid template (CODE-6)
 function saved_sizes(text: string | null): t_sizes
 {
+	const sizes: t_sizes = { w: {}, h: {} };
+	let saved: Partial<Record<"w" | "h", Record<string, unknown>>> | null;
+
 	try
 	{
-		const v = JSON.parse(text ?? "null") as Partial<t_sizes> | null;
-		return { w: { ...(v?.w ?? {}) }, h: { ...(v?.h ?? {}) } };
+		saved = JSON.parse(text ?? "null");
 	}
 	catch
 	{
-		return { w: {}, h: {} };
+		return sizes;
 	}
+	for (const axis of ["w", "h"] as const)
+	{
+		for (const leaf of LEAVES)
+		{
+			for (const orient of ["row", "col"])
+			{
+				const key = `${leaf}:${orient}`;
+				const px = saved?.[axis]?.[key];
+
+				if (typeof px === "number" && Number.isFinite(px) && px > 0)
+					sizes[axis][key] = px;
+			}
+		}
+	}
+	return sizes;
 }
 
 // what a layout other than Spotify's own needs beside the grid template
