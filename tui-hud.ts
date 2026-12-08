@@ -21,6 +21,7 @@ import { hover_make, hover_browser_world } from "./sys/hover/index.ts";
 import { meters_make, meters_browser_world } from "./sys/meters/index.ts";
 import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts";
 import { shelf_make, shelf_browser_world } from "./sys/shelf/index.ts";
+import { scan_make, scan_browser_world } from "./sys/scan/index.ts";
 
 (async function tuiHud() {
   const ID = "tui-hud";
@@ -105,37 +106,9 @@ import { shelf_make, shelf_browser_world } from "./sys/shelf/index.ts";
   // colours: core/colour (old names kept until the style pass)
   const rgba = colour_parse, over = colour_over, cssColor = colour_css;
 
-  // structure tags, set here instead of :has() in the stylesheet (a :has() is re-evaluated by every forced style recalc)
-  const tagged = new Set();
-  const tag = (el, a, on_) => { if (on_) { if (!el.hasAttribute(a)) { el.setAttribute(a, ""); tagged.add(el); } } else if (el.hasAttribute(a)) el.removeAttribute(a); };
-  function tagStructure() {
-    const g = grid();
-    if (g) for (const e of g.children) if (!e.dataset.tuiArea) { e.dataset.tuiArea = getComputedStyle(e).gridArea; tagged.add(e); }
-    if (g?.parentElement?.classList.contains("Root")) tag(g, "data-tui-grid", true);
-    for (const h of document.querySelectorAll('[role="columnheader"]')) { const p = h.closest('[role="row"]')?.parentElement; if (p?.getAttribute("role") === "presentation") tag(p, "data-tui-thead", true); }
-    for (const t of document.querySelectorAll(".main-entityHeader-headerText")) for (const c of t.children) tag(c, "data-tui-sub", !c.querySelector("h1"));
-    for (const e of [...tagged]) if (!e.isConnected) tagged.delete(e);
-  }
-  const SCAN = "div, section, header, a";
-  let pending = new Set(), scanTimer = 0;
-  const flush = guard("flush", () => {
-    scanTimer = 0;
-    const roots = pending; pending = new Set();
-    tagStructure();
-    for (const n of roots) {
-      if (!n.isConnected || n.closest?.(`[role="row"], #${ID}`)) continue;
-      paint.classify(n);
-      for (const el of n.querySelectorAll(SCAN)) if (!el.closest('[role="row"]')) paint.classify(el);
-    }
-    entityRamp();
-    hover.probe_soon();
-  });
-  // elements only: a Text node swap (our own pane footers, every second and every scrolled frame) is not news
-  const queueScan = (n) => { if (n.nodeType !== 1) return; pending.add(n); if (!scanTimer) scanTimer = later("scan", flush, 250); };
-  const rootEl = document.querySelector(".Root") ?? document.body;
-  const mo = new MutationObserver(guard("mo", (ms) => { for (const m of ms) for (const n of m.addedNodes) queueScan(n); }, 600));
-  mo.observe(rootEl, { childList: true, subtree: true });
-  queueScan(rootEl);
+  // Spotify's structure tagged, and the nodes it adds painted a batch at a time: sys/scan. (grid and hover are
+  // declared below; it only calls them from its timer on.)
+  const scan = scan_make(brk, scan_browser_world(() => grid(), paint, () => hover.probe_soon()), ID);
 
   // ---------- dissolve runtime: classes that play the animation, always taken off again ----------
   // sys/dissolve: dir "in" | "out"; extra = classes kept for the duration; after() runs when the dissolve is over (at
@@ -325,7 +298,7 @@ import { shelf_make, shelf_browser_world } from "./sys/shelf/index.ts";
   on(document, "scroll", footSoon, { capture: true, passive: true });
 
   // ---------- keep it docked (React may rebuild the root) ----------
-  const dock = () => { hud.dock(); const g = grid(); if (g?.parentElement?.classList.contains("Root")) tag(g, "data-tui-grid", true); };
+  const dock = () => { hud.dock(); scan.tag_grid(); };
   dock();
   // ---------- layout: the five panes in any arrangement ----------
   // A tmux-style split tree: a leaf is a pane, a node splits its box in two, side by side ("h") or stacked ("v").
@@ -721,19 +694,19 @@ import { shelf_make, shelf_browser_world } from "./sys/shelf/index.ts";
     if (o) { setLayout(moved(layout, active, o, "swap")); flash(active); }
   }, true);
 
-  tagStructure();
+  scan.tag_structure();
   applyLayout();
   frameAll();
   hud.start();
   palette.start();
-  every("tick", () => { dock(); tagStructure(); applyLayout(); frameAll(); meters.sync_bar(); entityRamp(); topBar(); hud.tick(); }, 1000, 20);
-  const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { hover.navigated(); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { paint.navigated(); queueScan(rootEl); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
+  every("tick", () => { dock(); scan.tag_structure(); applyLayout(); frameAll(); meters.sync_bar(); entityRamp(); topBar(); hud.tick(); }, 1000, 20);
+  const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { hover.navigated(); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { paint.navigated(); scan.queue_root(); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
 
   disposeFn = function dispose() {
       if (brk.is_disposed()) return;
       brk.dispose(); // every interval, timer, frame and listener it started
       palette.dispose();
-      mo.disconnect(); barMo.disconnect();
+      barMo.disconnect();
       unlisten?.();
       meters.dispose(); // both meters, the cover, the bar's tags, its player listeners
       dissolver.dispose();
@@ -744,8 +717,7 @@ import { shelf_make, shelf_browser_world } from "./sys/shelf/index.ts";
       hud.dispose(); // its button, and the pane off the page
       for (const fr of frames.values()) { fr.frame.remove(); delete fr.host.dataset.tuiPane; }
       paint.dispose(); // its dithers and their watcher
-      for (const e of tagged) for (const a of ["data-tui-grid", "data-tui-thead", "data-tui-sub", "data-tui-area"]) e.removeAttribute(a);
-      tagged.clear();
+      scan.dispose(); // its observer and its structure tags
       style.remove(); layStyle.remove(); dropEl.remove(); handleBox.remove(); handleRo.disconnect(); cinemaMo.disconnect();
       for (const e of overlays) e.removeAttribute("data-tui-overlay");
       document.querySelectorAll("[data-tui-gone]").forEach((e) => e.removeAttribute("data-tui-gone"));

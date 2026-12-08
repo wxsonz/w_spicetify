@@ -41,6 +41,7 @@ Differences from the book:
 - `sys/meters/`: the seek and volume meters and big cover of a standing player pane, and the
   bar's play and volume tags
 - `sys/shelf/`: the library in a row as a scaled shelf: 640 px covers, filter and sort bar
+- `sys/scan/`: tags Spotify's structure, and hands the nodes it adds to the painter in batches
 - `shared/spicetify.d.ts`: the `Spicetify` global, typed only as far as `sys/` uses it
 - `tests/`: mirrors `core/` and `sys/` (`tests/sys/fake_world.ts`: the fake breaker world they share)
 - `tools/pin.mjs`: what the loaded extension sets in Spotify, as text (PROOF-3)
