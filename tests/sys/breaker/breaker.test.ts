@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { breaker_make } from "../../../sys/breaker/index.ts";
-import type { t_world, t_handle } from "../../../sys/breaker/index.ts";
+import type { t_breaker_world, t_handle } from "../../../sys/breaker/index.ts";
 
 type t_fake =
 {
-	world: t_world;
+	world: t_breaker_world;
 	now: { ms: number };
 	pending: Map<t_handle, () => void>;
 	cleared: t_handle[];
@@ -34,7 +34,7 @@ function fake(): t_fake
 		cleared.push(h);
 		pending.delete(h);
 	};
-	const world: t_world =
+	const world: t_breaker_world =
 	{
 		now_ms: () => now.ms,
 		set_timeout: add,

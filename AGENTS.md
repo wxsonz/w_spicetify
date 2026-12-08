@@ -38,9 +38,10 @@ Differences from the book:
 - `tools/check/`: `contract_doc`, `no_cross`, `no_world`, `style`, run by `make check`
 
 ## Rules here
-- `sys/` folders keep no module state (CODE-5): each publishes a `<folder>_make(...)` value,
-  made once in `tui-hud.ts` and passed to whoever needs it. What the outside world gives
-  (clock, timers, fetch, the page) is passed in, so tests run on fakes (PROOF-9).
+- `sys/` folders keep no module state (CODE-5): each publishes
+  `<folder>_make(breaker, world, ...) -> { ..., dispose }`, made once in `tui-hud.ts`,
+  its `dispose` called from the wiring's. What the outside world gives (clock, timers,
+  fetch, the page) is passed in as `t_<folder>_world`, so tests run on fakes (PROOF-9).
 - `Spicetify` gets one small declaration, with only what `sys/` uses, in
   `shared/spicetify.d.ts`, when the first folder that uses it is cut (none does yet).
 - Spotify's DOM is React's: restyle and tag, never move or rebuild its nodes.

@@ -12,14 +12,14 @@ the listeners `on` added.
 
 ## Publishes (only through `index.ts`)
 - `t_handle`: a timer or frame id (`number`).
-- `t_world`: what the outside gives: `now_ms`, `set_timeout`, `clear_timeout`,
+- `t_breaker_world`: what the outside gives: `now_ms`, `set_timeout`, `clear_timeout`,
   `set_interval`, `clear_interval`, `request_frame`, `cancel_frame`, and `report`
   (message, optional error), the error sink.
 - `t_listener`, `t_listen_options`: what `addEventListener` takes as handler and options.
 - `t_breaker`: the value below.
 - `breaker_make(world, on_trip) -> t_breaker`: a live breaker. `on_trip` is called once,
   when a handler runs away (the wiring passes the whole extension's dispose).
-- `breaker_browser_world(prefix) -> t_world`: the real world: `performance.now`,
+- `breaker_browser_world(prefix) -> t_breaker_world`: the real world: `performance.now`,
   `window` timers and frames, `console.error` with `prefix` before each message.
 - The breaker's functions (closures: they can be taken out of the value):
   - `runaway(name, limit = 300) -> boolean`: count one call of `name`; true when dead.

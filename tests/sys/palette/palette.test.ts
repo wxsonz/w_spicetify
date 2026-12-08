@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { palette_make, PALETTE_POLL_MS } from "../../../sys/palette/index.ts";
 import type { t_palette_world } from "../../../sys/palette/index.ts";
 import { breaker_make } from "../../../sys/breaker/index.ts";
-import type { t_world, t_handle } from "../../../sys/breaker/index.ts";
+import type { t_breaker_world, t_handle } from "../../../sys/breaker/index.ts";
 
 const URL_ = "http://hud.test/theme";
 const NAMES = ["red", "green", "yellow", "blue", "magenta", "cyan"];
@@ -65,7 +65,7 @@ function rig(): t_rig
 			},
 		},
 	};
-	const bw: t_world =
+	const bw: t_breaker_world =
 	{
 		now_ms: () => 0,
 		set_timeout: () => next++,
@@ -156,4 +156,22 @@ test("B5 dispose stops the tick and removes the six properties", async () =>
 	fresh.make().dispose();
 	assert.deepEqual(fresh.log, NAMES.map((n) => `remove --tui-${n}`),
 		"removed even when never set");
+});
+
+test("B6 a poll that lands after dispose writes nothing", async () =>
+{
+	const r = rig();
+	const p = r.make();
+	let land: (text: string) => void = () => undefined;
+	r.world.fetch_text = () => new Promise((ok) =>
+	{
+		land = ok;
+	});
+	const late = p.poll();
+	p.dispose();
+	r.log.length = 0;
+	land(theme("late"));
+	await late;
+	assert.deepEqual(r.log, [], "no read of the scheme, no write");
+	assert.equal(r.props.size, 0);
 });

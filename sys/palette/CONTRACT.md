@@ -33,11 +33,11 @@ Per poller value (no module state): the last theme text applied (`themeText`).
 - **B4** `start` polls at once, then every 3000 ms through the breaker.
 - **B5** `dispose` stops the tick and removes the six properties, set or not (as the old
   dispose did).
+- **B6** When a poll lands after `dispose`, then it writes nothing and doesn't remember
+  the text (a reload during the fetch leaves no accents behind; D's bug 1).
 
 ## Rules here
 - The page (fetch, `matchMedia`, the style) is reached only through the world.
-- A poll still in flight when `dispose` runs still applies its theme when it lands (as
-  before; noted in D's report).
 
 ## Done when
 - `node --test "tests/sys/palette/*.test.ts"` and `make check` pass.

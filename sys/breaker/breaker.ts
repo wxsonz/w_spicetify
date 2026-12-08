@@ -4,7 +4,7 @@
 
 export type t_handle = number;
 
-export type t_world =
+export type t_breaker_world =
 {
 	now_ms: () => number;
 	set_timeout: (fn: () => void, ms: number) => t_handle;
@@ -39,7 +39,8 @@ export type t_breaker =
 
 type t_hits = { t: number; n: number };
 
-export function breaker_make(world: t_world, on_trip: () => void): t_breaker
+export function breaker_make(world: t_breaker_world, on_trip: () => void)
+	: t_breaker
 {
 	let dead = false;
 	let disposed = false;
@@ -163,7 +164,7 @@ export function breaker_make(world: t_world, on_trip: () => void): t_breaker
 }
 
 // the real world: the page's clock, timers and frames, errors to the console
-export function breaker_browser_world(prefix: string): t_world
+export function breaker_browser_world(prefix: string): t_breaker_world
 {
 	const report = (message: string, error?: unknown): void =>
 	{

@@ -35,14 +35,16 @@ export function palette_make(breaker: t_breaker, world: t_palette_world,
 {
 	let theme_text = "";
 	let tick: number | null = null;
+	let disposed = false;
 
 	const poll = async (): Promise<void> =>
 	{
 		try
 		{
-			/* 1. the theme, unless it is the one applied last */
+			/* 1. the theme, unless it is the one applied last or it lands
+			   after dispose */
 			const text = await world.fetch_text(theme_url);
-			if (text === theme_text)
+			if (disposed || text === theme_text)
 				return;
 			theme_text = text;
 
@@ -67,6 +69,7 @@ export function palette_make(breaker: t_breaker, world: t_palette_world,
 
 	const dispose = (): void =>
 	{
+		disposed = true;
 		if (tick !== null)
 			breaker.cancel(tick);
 		tick = null;
