@@ -1,4 +1,4 @@
-// tests for sys/scan, one per contract behaviour (B1..B8), on a fake page
+// tests for sys/scan, one per contract behaviour (B1..B9), on a fake page
 // and a fake breaker world (PROOF-9)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -204,4 +204,17 @@ test("B8 dispose takes the tags off and stops watching", () =>
 	for (const e of [r.area, r.grid, line])
 		assert.equal(e.attrs.size, 0, e.name);
 	assert.equal(r.watch.stopped, true);
+});
+
+test("B9 a child layout places has no area, in either order", () =>
+{
+	const scan_first = rig();
+	scan_first.scan.tag_structure();
+	scan_first.area.attrs.set("data-tui-overlay", "npv");
+	scan_first.scan.tag_structure();
+	const layout_first = rig();
+	layout_first.area.attrs.set("data-tui-overlay", "npv");
+	layout_first.scan.tag_structure();
+	assert.equal(scan_first.area.attrs.has("data-tui-area"), false);
+	assert.equal(layout_first.area.attrs.has("data-tui-area"), false);
 });

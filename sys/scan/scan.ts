@@ -80,6 +80,14 @@ export function scan_make(breaker: t_breaker, world: t_scan_world,
 		/* 1. the grid's children by their own area, and the grid */
 		for (const e of world.grid()?.children ?? [])
 		{
+			// a child layout places computes to our area, not Spotify's, and
+			// nothing needs it (layout knows it by its own tag): none, so the
+			// result does not depend on who came first
+			if (e.hasAttribute("data-tui-overlay"))
+			{
+				e.removeAttribute("data-tui-area");
+				continue;
+			}
 			if (e.getAttribute("data-tui-area"))
 				continue;
 			e.setAttribute("data-tui-area", world.grid_area(e));

@@ -37,6 +37,9 @@ and its timer, the observer of the page's root. On the page: `data-tui-area`,
 - **B5** `tag_structure`: each grid child gets its own grid area once; the grid under
   `.Root`, a header row's table and an entity header's lines without the title are
   tagged; a line that gets the title loses `data-tui-sub`.
+- **B9** A grid child that layout places (it carries `data-tui-overlay`) has no
+  `data-tui-area`, whether the scan or the layout came first: its computed area is then
+  ours, not Spotify's.
 - **B6** `tag_grid` tags only the grid, and only under `.Root`.
 - **B7** `queue_root` scans the whole root again (after a navigation).
 - **B8** `dispose` takes the four attributes off every element it tagged and stops
