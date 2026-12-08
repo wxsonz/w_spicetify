@@ -1,0 +1,25 @@
+# The same gate as on the desk: typecheck, build, tests, shape and style
+# checks (make check). Nothing here needs Spotify: the pins (make pin) run
+# against the live client only, on the desk.
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - run: npm ci
+      - run: make check

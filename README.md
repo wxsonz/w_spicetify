@@ -1,5 +1,7 @@
 # tui-hud
 
+[![check](https://github.com/wxsonz/w_spicetify/actions/workflows/check.yml/badge.svg)](https://github.com/wxsonz/w_spicetify/actions/workflows/check.yml)
+
 Spotify drawn like a TUI, still used like Spotify: same layout, mouse and controls.
 - **Type:** one mono face at one size.
 - **Panes:** box-drawing frames with `[n] title` in the top border and status (track count, scroll %,
@@ -11,9 +13,9 @@ Spotify drawn like a TUI, still used like Spotify: same layout, mouse and contro
 - **Motion:** no tweens (`transition: none`), no hover scale / rotate bumps. Everything that appears or vanishes dissolves through the 8×8 Bayer dither in 16 steps (~180 ms): the sticky top bar and its title, menus, tooltips, the search dropdown, dialogs, the audio-hud pane, and everything Spotify reveals on hover (play / ⊕ / ··· keys on cards, shortcuts, track and list rows, the now-playing panel's header buttons ...). Those are found at load by reading Spotify's own stylesheets for `:hover` / `:focus-within` rules that reveal something hidden at rest (probed with computed style, so hashed class names are used live and never stored), re-read when a new stylesheet chunk loads. Hover highlights (rows, cards, list items, menu items, library items, Home's shortcut tiles) are one colour, the selection colour, switched at once (background only, never the text). `prefers-reduced-motion: reduce` turns the dissolves off. Every observer and timer runs behind a circuit breaker that disposes the extension if one spins.
 - **Pictures:** covers, artist photos and Canvas video stay sharp, just framed; text on a photo gets its own label box.
 
-[audio-hud](../audio-hud) is docked inside it as pane `[4]`, above the player bar.
+[audio-hud](https://github.com/wxsonz/audio-hud) is docked inside it as pane `[4]`, above the player bar.
 
-It is a Spicetify **extension**, not a theme: huewire keeps owning `Themes/huewire` (the colours), and this
+It is a Spicetify **extension**, not a theme: [huewire](https://github.com/wxsonz/huewire) keeps owning `Themes/huewire` (the colours), and this
 only does layout from its `--spice-*` colours. The 16 ANSI colours come from huewire's scheme through the
 audio-hud server's `/theme`, which allows Spotify's origin only. Gradients are found by computed style, since
 Spotify's class names are hashed. Each one is replaced with a dither of its own top colour over its bottom one.
@@ -85,3 +87,7 @@ rules it follows: [AGENTS.md](AGENTS.md), [decisions/](decisions/).
 **Selectors** come from Spotify 1.3.8's `data-testid`s, aria labels, `#main-view`, `#Desktop_LeftSidebar_Id`,
 `#global-nav-bar` and the root grid's area names. Hashed class names are never used, so most of it should
 survive Spotify updates.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
