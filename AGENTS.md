@@ -19,7 +19,7 @@ Differences from the book:
 - `make check`: typecheck, build, tests, shape checks (`tools/check/`)
 - `make pin > a.txt` before and after a change that should not change output, then
   `diff`: every stylesheet, `data-tui-*` attribute and `--tui-*` variable it sets, on
-  `<html>` and inline on any element (PROOF-3)
+  `<html>` and inline on any element, and the shelf pictures' `srcset` / `sizes` (PROOF-3)
 - `./install.sh`: build, link `build/tui-hud.js` into Spicetify, run the HUD server with Spotify
 
 ## Layout (one job per folder; each has a CONTRACT.md and an index.ts)

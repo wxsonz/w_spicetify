@@ -14,8 +14,9 @@ const SIZES: readonly (readonly [string, string])[] = Object.freeze([
 	["ab676161000051f4", "ab6761610000e5eb"],
 ] as const);
 
-// image/ or image: + a 16-hex size prefix + a 40-hex picture id, at the end
-const THUMB = /image[:/](ab676[0-9a-f]{3}[0-9a-f]{8})([0-9a-f]{40})$/;
+// image/ or image: + a 16-hex size prefix (ab676... albums and artists,
+// ab677... playlists) + a 24-hex picture id, at the end
+const THUMB = /image[:/](ab67[67][0-9a-f]{11})([0-9a-f]{24})$/;
 
 export function images_big_src(src: string): string | null
 {

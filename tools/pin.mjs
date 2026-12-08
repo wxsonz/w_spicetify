@@ -1,6 +1,6 @@
 // Pin what the loaded extension produces in the running Spotify (PROOF-3), as plain text on stdout:
 // every stylesheet it owns, every data-tui-* attribute it sets (and on what), its CSS variables (on <html>, and
-// inline on any element), and what is left
+// inline on any element), the shelf pictures' srcset / sizes, and what is left
 // after `dispose`. Run before and after a change that should not change output; diff the two files.
 //   node tools/pin.mjs > before.txt          (Spotify must run with --remote-debugging-port=9223)
 // Time-varying values (pane status lines, the progress meters, the player's live colours) are left out.
@@ -51,6 +51,11 @@ const SNAP = `(() => {
 	}
 	inl.sort();
 	out.push(...inl.map((l) => "inline " + l));
+	// the library shelf's pictures: which file each shows (srcset / sizes; the 640 px swap)
+	const imgs = [...document.querySelectorAll("[role=row] img")].map((e) => "img " + (e.getAttribute("src") ?? "")
+		+ " srcset=" + (e.getAttribute("srcset") ?? "-") + " sizes=" + (e.getAttribute("sizes") ?? "-"));
+	imgs.sort();
+	out.push(...imgs);
 	const own = [...document.querySelectorAll("[class*=tui-]")].map((e) => name(e)).sort();
 	out.push(...own.map((k) => "class " + k));
 	return out.join("\\n");
