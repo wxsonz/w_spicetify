@@ -167,6 +167,16 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 		}
 	};
 
+	// the default places no overlay: Spotify's own areas do. (Not while the
+	// expanded view is up: scan gives a tagged child no data-tui-area, so
+	// the view is known by its tag alone)
+	const untag_overlays = (): void =>
+	{
+		for (const e of overlays)
+			e.removeAttribute("data-tui-overlay");
+		overlays.clear();
+	};
+
 	// the expanded now-playing view: up by Spotify's own state on <html>
 	// (enter: pre → during → post; exit: pre → during → post, ~1 s each by
 	// its timers). Up from "during enter" (its content is in by then) until
@@ -244,6 +254,8 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 		const is_plain = is_default();
 		if (!is_plain)
 			tag_overlays(g);
+		else if (!view)
+			untag_overlays();
 
 		/* 3. Spotify's takeovers, placed from the layout (not from its area
 		   names): the expanded view where core/layout puts it, the panes it
@@ -263,6 +275,10 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 			+ `${compiled.template} !important; }\n`;
 		if (!is_plain)
 			css += moved_css(compiled);
+		if (view)
+			css += OPEN_VIEW_CSS;
+		if (view && is_plain)
+			css += PLAIN_COVERED_CSS;
 
 		/* 4. the collapsed (covers-only) library turns into a sideways shelf
 		   when it lies in a row */
@@ -414,6 +430,23 @@ const MOVED_CSS =
 	+ ":is([data-testid=\"now-playing-bar\"], "
 	+ "[data-tui-overlay][data-tui-pane] > :first-child) { opacity: 1 "
 	+ "!important; visibility: visible !important; }\n";
+
+// the open view is [3]'s frame on a grid child of Spotify's. Spotify draws a
+// 7.5 px black outline round it, over the 8 px gap and so over the labels in
+// the neighbours' borders; and its clip cuts the outer half of its own two
+const OPEN_VIEW_CSS =
+	"[data-tui-grid] > [data-tui-pane=\"3\"], "
+	+ "[data-tui-grid] > [data-tui-pane=\"3\"] > :not(.tui-frame) { outline: 0 "
+	+ "!important; }\n"
+	+ "[data-tui-grid] > [data-tui-pane=\"3\"] { overflow-clip-margin: 6px "
+	+ "!important; }\n";
+
+// on the default the panes under the view are not marked gone, and the top
+// half of a label of theirs would show above it
+const PLAIN_COVERED_CSS =
+	"[data-tui-grid] > :is([data-tui-area=\"left-sidebar\"], "
+	+ "[data-tui-area=\"main-view\"], [data-tui-area=\"right-sidebar\"]) > "
+	+ ".tui-frame { visibility: hidden !important; }\n";
 
 // the saved tree, checked where it comes in (CODE-6)
 function saved_tree(text: string | null): t_tree

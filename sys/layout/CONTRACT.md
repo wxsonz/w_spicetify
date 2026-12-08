@@ -53,6 +53,8 @@ the observer of `<html>`. On the page: `data-tui-overlay`, `data-tui-gone`,
   HUD is marked `data-tui-fill` when its row takes the rest.
 - **B6** With another layout than the default, Spotify's overlays are tagged (`main`,
   `npv`, `all`) and the sheet places them; with the default, neither.
+- **B14** Applying the default after another layout takes every `data-tui-overlay` off;
+  with the expanded view up they stay until it closes (it is known by its tag).
 - **B7** While the expanded view is up the layout is staged, the panes it covers get
   `data-tui-gone`, it dissolves in, and `npv_changed`; on close they lose the mark and
   dissolve back. The saved tree is not written.
@@ -65,6 +67,11 @@ the observer of `<html>`. On the page: `data-tui-overlay`, `data-tui-gone`,
   `data-tui-orient`, `data-tui-mini`, the three size properties, and stops watching.
 - **B12** Of the saved sizes only finite, positive numbers under a known
   `<pane>:<orient>` key (`orient`: `row` or `col`) are kept; the rest is dropped.
+- **B13** While the expanded view is up (any layout), the sheet takes off Spotify's
+  outline round it and lets its border labels out of its clip (6 px), so no label on a
+  border it shares is covered or cut; closed, the sheet has neither. On the default, where
+  the covered panes are not marked gone, it also hides their frames (their labels would
+  show above the view).
 
 ## Rules here
 - Spotify's nodes are tagged, never moved: only the grid template changes.
