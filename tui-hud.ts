@@ -9,15 +9,13 @@ import {
   layout_compile, layout_grid_area, layout_takeover,
 } from "./core/layout/index.ts";
 import { dither_css } from "./core/dither/index.ts";
-import {
-  colour_parse, colour_over, colour_css,
-} from "./core/colour/index.ts";
 import { sheet_css, sheet_glyphs, sheet_glyph_key } from "./core/sheet/index.ts";
 import { breaker_make, breaker_browser_world } from "./sys/breaker/index.ts";
 import { palette_make } from "./sys/palette/index.ts";
 import { dissolve_make } from "./sys/dissolve/index.ts";
 import { paint_make, paint_browser_world } from "./sys/paint/index.ts";
 import { hover_make, hover_browser_world } from "./sys/hover/index.ts";
+import { frames_make, frames_browser_world } from "./sys/frames/index.ts";
 import { meters_make, meters_browser_world } from "./sys/meters/index.ts";
 import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts";
 import { shelf_make, shelf_browser_world } from "./sys/shelf/index.ts";
@@ -103,8 +101,6 @@ import { scan_make, scan_browser_world } from "./sys/scan/index.ts";
   const stats = { fast: 0, full: 0, bar: 0, tintScans: 0, ramp: 0 };
   const paint = paint_make(brk, paint_browser_world((key) => { stats[key]++; }, () => topBar(), P));
   const entityRamp = paint.ramp;
-  // colours: core/colour (old names kept until the style pass)
-  const rgba = colour_parse, over = colour_over, cssColor = colour_css;
 
   // Spotify's structure tagged, and the nodes it adds painted a batch at a time: sys/scan. (grid and hover are
   // declared below; it only calls them from its timer on.)
@@ -130,172 +126,14 @@ import { scan_make, scan_browser_world } from "./sys/scan/index.ts";
   const hud = hud_make(brk, hud_browser_world(ID, HUD_URL, grid, () => applyLayout()), dissolver);
   const pane = hud.el, show = hud.show;
 
-  // ---------- pane frames: [n] title in the top border, status in the bottom one ----------
-  const mmss = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-  const mainTitle = () => {
-    const p = Spicetify.Platform.History?.location?.pathname ?? "/";
-    const t = p === "/" ? "home" : p.split("/").filter(Boolean)[0] ?? "home";
-    if (!["playlist", "album", "artist", "show", "episode"].includes(t)) return t;
-    const name = (document.querySelector('#main-view [data-testid="entityTitle"], #main-view [data-testid="adaptiveEntityTitle"], #main-view h1')?.textContent ?? "").trim().toLowerCase();
-    return name ? `${t} <b>${escapeHtml(name)}</b>` : t;
-  };
-  const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const mainScroll = () => document.querySelector("#main-view [data-overlayscrollbars-viewport]") ?? document.querySelector(".main-view-container__scroll-node");
-  const PANES = [
-    { el: () => document.querySelector("#Desktop_LeftSidebar_Id"), n: 1, title: () => "lib",
-      foot: () => { const g = document.querySelector('#Desktop_LeftSidebar_Id [role="grid"][aria-rowcount]'); return g ? `${g.getAttribute("aria-rowcount")}` : ""; } },
-    { el: () => document.querySelector("#main-view"), n: 2, title: mainTitle,
-      foot: () => {
-        const g = document.querySelector('#main-view [role="grid"][aria-rowcount]');
-        const rows = g ? Math.max(0, Number(g.getAttribute("aria-rowcount")) - 1) : 0;
-        const s = mainScroll(), max = s ? s.scrollHeight - s.clientHeight : 0;
-        const pos = !s || max <= 4 ? "all" : s.scrollTop <= 2 ? "top" : s.scrollTop >= max - 2 ? "bot" : `${Math.round((s.scrollTop / max) * 100)}%`;
-        return `${rows ? `${rows} ${/^\/(album|playlist|collection)/.test(Spicetify.Platform.History?.location?.pathname ?? "") ? "tracks" : "rows"} · ` : ""}${pos}`;
-      } },
-    { el: () => document.querySelector(".Root__right-sidebar-peek")?.parentElement, n: 3,
-      title: () => (document.querySelector('aside[aria-label]:not([aria-label="Now playing bar"])')?.getAttribute("aria-label") ?? "now playing").replace(/ view$/i, "").toLowerCase(),
-      foot: () => { const d = Spicetify.Player.getDuration(); return d > 0 ? `${mmss(Spicetify.Player.getProgress())}/${mmss(d)}` : ""; } },
-    { el: () => pane, n: 4, top: true, title: () => "audio-hud", foot: () => "^⌥H hide" },
-    { el: () => document.querySelector('[data-testid="now-playing-bar"]')?.closest(".Root > div > div") ?? document.querySelector('[data-testid="now-playing-bar"]')?.parentElement, n: 5, top: true, title: () => "player",
-      foot: () => {
-        const rep = ["off", "ctx", "one"][Spicetify.Player.getRepeat()] ?? "off";
-        return `vol ${Math.round((Spicetify.Player.getVolume() ?? 0) * 100)} · shuf ${Spicetify.Player.getShuffle() ? "on" : "off"} · rep ${rep}`;
-      } },
-  ];
-  // the takeovers get a pane's frame too, numbered [2] (the cell they take), while they show something
-  const takeover = (test) => () => {
-    const g = grid();
-    if (!g) return null;
-    for (const e of g.children) {
-      if (!test(e) || !e.childElementCount) continue;
-      const r = e.getBoundingClientRect();
-      if (r.width > 100 && r.height > 100 && getComputedStyle(e).visibility !== "hidden") return e;
-    }
-    return null;
-  };
-  const npvTitle = () => `now playing <b>${escapeHtml((document.querySelector('[data-testid="now-playing-widget-v2"] a[href^="/album/"]')?.textContent ?? "").trim().toLowerCase())}</b>`;
-  // the expanded now-playing view: up by Spotify's own state on <html> (enter: pre → during → post; exit: pre →
-  // during → post, ~1 s each by its timers). Up from "during enter" (its content is in by then) until "pre exit",
-  // when it is hidden at once and the panes under it dissolve back.
-  const npvUpNow = () => { const h = document.documentElement; return h.hasAttribute("data-cinema-npv-duringenter") || h.hasAttribute("data-cinema-npv-postenter"); };
-  const npvTakeover = () => {
-    if (!npvUpNow()) return null;
-    const g = grid();
-    return g ? [...g.children].find((e) => e.getAttribute("data-tui-overlay") === "npv" || (!e.hasAttribute("data-tui-overlay") && /^left-sidebar \//.test(e.dataset.tuiArea ?? ""))) ?? null : null;
-  };
-  let npvWas = false, npvCovered = ["right"];
-  PANES.push(
-    { el: npvTakeover, n: 3, optional: true, title: npvTitle, foot: () => "⤡ to shrink" },
-    { el: takeover((e) => e.id === "lyrics-cinema"), n: 2, optional: true, title: () => "lyrics", foot: () => "" },
-  );
-  const frames = new Map(); // pane def → {host, frame, t, f, tv, fv}
-  function frameAll() {
-    if (!!npvTakeover() !== npvWas) layoutSoon();
-    for (const d of PANES) {
-      const host = d.el();
-      if (!host) {
-        const old = frames.get(d);
-        if (d.optional && old) { old.frame.remove(); if (old.host.dataset.tuiPane === String(d.n)) delete old.host.dataset.tuiPane; frames.delete(d); }
-        continue;
-      }
-      let fr = frames.get(d);
-      if (!fr || fr.host !== host || !fr.frame.isConnected) {
-        fr?.frame.remove();
-        const frame = document.createElement("div");
-        frame.className = d.top ? "tui-frame top-status" : "tui-frame";
-        frame.innerHTML = `<span class="t"></span><span class="f"></span>`;
-        host.dataset.tuiPane = String(d.n);
-        host.appendChild(frame);
-        fr = { host, frame, t: frame.children[0], f: frame.children[1], tv: "", fv: "" };
-        frames.set(d, fr);
-      }
-      // Spicetify.Player.* throws until the player state has loaded (just after Spotify starts): one pane's
-      // text failing must not take down the rest (an uncaught throw here once killed the init before the HUD connected)
-      const safe = (f) => { try { return f() ?? ""; } catch { return ""; } };
-      const tv = `[${d.n}] ${safe(d.title)}`, fv = safe(d.foot);
-      if (tv !== fr.tv) { fr.tv = tv; fr.t.innerHTML = tv; }
-      if (fv !== fr.fv) { fr.fv = fv; fr.f.textContent = fv; }
-    }
-  }
-  let footRaf = 0;
-  const footSoon = () => { if (!footRaf) footRaf = nextFrame("footer", () => { footRaf = 0; frameAll(); topBar(); }); };
-  // the sticky header: Spotify fades its background in over the first ~100 px of scroll, but only shows the title
-  // and play key in it much later (~330 px). In between it's a solid, empty band over the page, which reads as a
-  // glitch once the page under it is dithered. So the band follows its content: there exactly when the title is
-  // (instantly, no fade); pages without that content keep Spotify's own fade, snapped to on/off.
-  const BAR_SHADE = [0, 0, 0, 0.6]; // Spotify's .main-topBar-overlay, folded into the band's colour
-  let barKey = "", barEl = null, barContent = null, barShowing = null;
-  // Spotify flips these in its own frames: follow the attributes. Never synchronously (our own writes could re-trigger
-  // it): one frame later, one run per frame, and topBar() itself writes nothing unless something changed.
-  let barRaf = 0;
-  const barSoon = () => { if (!barRaf) barRaf = nextFrame("barSoon", () => { barRaf = 0; topBar(); }); };
-  const barMo = new MutationObserver(guard("barMo", barSoon));
-  // the page's colour as Spotify shows it, or null: the entity header's fill (set there on every entity page; on the
-  // top bar only sometimes), on Home the top band's inline colour (it follows the hovered shortcut); our dither
-  // overrides their computed colours, so the inline value comes first
-  // The element it comes from is remembered (Home's band or the entity header's fill), so a recolour reads one inline
-  // value instead of rescanning and measuring; the scan only runs again when that element is gone, at most every 2 s.
-  let tintEl = null, tintMissAt = -1e9;
-  const fill = (e) => { const c = rgba(e.style.backgroundColor || paint.fill_of(e) || getComputedStyle(e).backgroundColor); return c[3] > 0.9 ? c : null; };
-  function pageTint(bar) {
-    const mv = document.querySelector("#main-view");
-    if (!mv) return null;
-    const head = mv.querySelector('[data-testid="entity-header"] > div');
-    let c = null;
-    if (head) { tintEl = head; c = fill(head); }
-    else if (tintEl?.isConnected && mv.contains(tintEl)) c = fill(tintEl);
-    else if (performance.now() - tintMissAt > 2000) {
-      stats.tintScans++;
-      tintEl = null;
-      for (const e of mv.querySelectorAll('main [style*="background-color"]')) {
-        const r = e.getBoundingClientRect();
-        if (r.height > 100 && r.width > 300 && (c = fill(e))) { tintEl = e; break; }
-      }
-      if (!tintEl) tintMissAt = performance.now();
-    }
-    if (c) return c;
-    const hex = bar && getComputedStyle(bar).getPropertyValue("--background-base").trim().match(/^#([0-9a-f]{6})/i)?.[1];
-    return hex ? [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).concat(1) : null;
-  }
-  // whether Spotify is showing the title: it adds a class to the content when it does (its own hashed one, so match
-  // "any class that is not a stable main-* one and not ours"). Never our computed styles: the dissolve keeps the title
-  // visible while it goes out, which would read as "showing" again.
-  const spotifyShows = (content) => [...content.classList].some((c) => !c.startsWith("tui-") && !c.startsWith("main-"));
-  const mvSet = (mv, k, v) => { // write only when it changes: a no-op write is still a mutation for whoever observes mv
-    if (v == null) { if (mv.style.getPropertyValue(k)) mv.style.removeProperty(k); }
-    else if (mv.style.getPropertyValue(k) !== v) mv.style.setProperty(k, v);
-  };
-  function topBar() {
-    stats.bar++;
-    const el = document.querySelector("#main-view .main-topBar-background");
-    const tint = pageTint(el), mv = document.querySelector("#main-view");
-    const col = tint && cssColor(over(BAR_SHADE, tint));
-    // (a :has() in the stylesheet would re-evaluate on every DOM change under the page; this attribute is the same test)
-    if (mv) mv.toggleAttribute("data-tui-photo", !!mv.querySelector('[data-testid="background-image"]'));
-    if (mv) { mvSet(mv, "--tui-page", tint && cssColor(tint)); mvSet(mv, "--tui-page-dark", col); }
-    if (!el) return;
-    const content = document.querySelector('#main-view [data-testid="topbar-content"]');
-    if (el !== barEl || content !== barContent) {
-      barMo.disconnect();
-      barMo.observe(el, { attributes: true, attributeFilter: ["style", "class"] }); // (React rewrites className on re-render, dropping .tui-solid)
-      if (content) barMo.observe(content, { attributes: true, attributeFilter: ["class"] });
-      barEl = el; barContent = content; barKey = ""; barShowing = null; // a new page's bar just is, it doesn't dissolve
-    }
-    const showing = content ? spotifyShows(content) : Number(el.style.opacity || 0) >= 0.5;
-    const barCol = col ?? cssColor(over(BAR_SHADE, rgba(getComputedStyle(mv).backgroundColor)));
-    const key = `${barCol}|${showing}`;
-    if (key === barKey && el.classList.contains("tui-solid") === showing) return;
-    if (runaway("barFlip", 40)) return; // the bar changing state 40 times a second is a loop, whatever causes it
-    barKey = key;
-    if (el.style.getPropertyValue("--tui-bar-c") !== barCol) el.style.setProperty("--tui-bar-c", barCol);
-    if (barShowing !== null && showing !== barShowing) { // the band and its title appear / vanish together: dissolve both
-      if (showing) { el.classList.remove("tui-leaving"); dissolve(el, "in"); dissolve(content, "in"); }
-      else { dissolve(el, "out", { extra: ["tui-leaving"] }); dissolve(content, "out"); }
-    }
-    barShowing = showing;
-    el.classList.toggle("tui-solid", showing);
-  }
-  on(document, "scroll", footSoon, { capture: true, passive: true });
+  // ---------- pane frames: [n] title in the top border, status in the bottom one; the top bar and page tint ----------
+  // sys/frames. npvTakeover, npvWas and layoutSoon are layout's, given as functions (called only after it exists).
+  const frames = frames_make(brk, frames_browser_world({
+    grid, hud_el: () => pane, npv: () => npvTakeover(), fill_of: (el) => paint.fill_of(el),
+    check_layout: () => { if (!!npvTakeover() !== npvWas) layoutSoon(); },
+    count: (key) => { stats[key]++; },
+  }), dissolver);
+  const frameAll = frames.frame_all, footSoon = frames.foot_soon, topBar = frames.top_bar;
 
   // ---------- keep it docked (React may rebuild the root) ----------
   const dock = () => { hud.dock(); scan.tag_grid(); };
@@ -349,6 +187,16 @@ import { scan_make, scan_browser_world } from "./sys/scan/index.ts";
       overlays.add(e);
     }
   }
+  // the expanded now-playing view: up by Spotify's own state on <html> (enter: pre → during → post; exit: pre →
+  // during → post, ~1 s each by its timers). Up from "during enter" (its content is in by then) until "pre exit",
+  // when it is hidden at once and the panes under it dissolve back.
+  const npvUpNow = () => { const h = document.documentElement; return h.hasAttribute("data-cinema-npv-duringenter") || h.hasAttribute("data-cinema-npv-postenter"); };
+  const npvTakeover = () => {
+    if (!npvUpNow()) return null;
+    const g = grid();
+    return g ? [...g.children].find((e) => e.getAttribute("data-tui-overlay") === "npv" || (!e.hasAttribute("data-tui-overlay") && /^left-sidebar \//.test(e.dataset.tuiArea ?? ""))) ?? null : null;
+  };
+  let npvWas = false, npvCovered = ["right"]; // the view was up at the last layout, and the panes it covered
   const layStyle = document.createElement("style");
   layStyle.id = `${ID}-layout`;
   document.head.appendChild(layStyle);
@@ -700,22 +548,18 @@ import { scan_make, scan_browser_world } from "./sys/scan/index.ts";
   hud.start();
   palette.start();
   every("tick", () => { dock(); scan.tag_structure(); applyLayout(); frameAll(); meters.sync_bar(); entityRamp(); topBar(); hud.tick(); }, 1000, 20);
-  const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { hover.navigated(); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { paint.navigated(); scan.queue_root(); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
+  const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { hover.navigated(); frames.navigated(); later("h-frames", frameAll, 400); later("h-scan", () => { paint.navigated(); scan.queue_root(); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
 
   disposeFn = function dispose() {
       if (brk.is_disposed()) return;
       brk.dispose(); // every interval, timer, frame and listener it started
       palette.dispose();
-      barMo.disconnect();
       unlisten?.();
       meters.dispose(); // both meters, the cover, the bar's tags, its player listeners
       dissolver.dispose();
-      barEl?.classList.remove("tui-solid", "tui-leaving", "tui-in", "tui-out");
-      barEl?.style.removeProperty("--tui-bar-c");
-      barContent?.classList.remove("tui-in", "tui-out");
       hover.dispose(); // its sheet, its marks, its head watch
       hud.dispose(); // its button, and the pane off the page
-      for (const fr of frames.values()) { fr.frame.remove(); delete fr.host.dataset.tuiPane; }
+      frames.dispose(); // every frame and pane number, the bar's band, the page tint
       paint.dispose(); // its dithers and their watcher
       scan.dispose(); // its observer and its structure tags
       style.remove(); layStyle.remove(); dropEl.remove(); handleBox.remove(); handleRo.disconnect(); cinemaMo.disconnect();
@@ -723,8 +567,6 @@ import { scan_make, scan_browser_world } from "./sys/scan/index.ts";
       document.querySelectorAll("[data-tui-gone]").forEach((e) => e.removeAttribute("data-tui-gone"));
       shelf.dispose(); // its bar, its scale, the pictures' own srcset / sizes
       for (const e of oriented) { delete e.dataset.tuiOrient; e.removeAttribute("data-tui-mini"); }
-      for (const k of ["--tui-page", "--tui-page-dark"]) document.querySelector("#main-view")?.style.removeProperty(k);
-      document.querySelector("#main-view")?.removeAttribute("data-tui-photo");
       for (const k of ["--tui-hud-h", "--tui-hud-w", "--tui-player-w"]) document.documentElement.style.removeProperty(k);
   };
   window.__tuiHud = { show, stats, dispose: () => disposeFn() };
