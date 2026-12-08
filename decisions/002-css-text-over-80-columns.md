@@ -1,6 +1,6 @@
 # 002 CSS text may run past 80 columns
 
-Status: accepted by the overseer, pending the owner
+Status: accepted (the owner left it to the overseer, 2026-12-09)
 Date: 2026-12-09
 
 ## Context
