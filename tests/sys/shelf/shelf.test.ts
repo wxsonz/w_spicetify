@@ -1,4 +1,4 @@
-// tests for sys/shelf, one per contract behaviour (B1..B11), on a fake
+// tests for sys/shelf, one per contract behaviour (B1..B14), on a fake
 // library pane and bar (PROOF-9)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -45,6 +45,7 @@ function rig(images: t_img[] = [])
 		scale: "", mounted: false, typing: false, label: "",
 		sort: "Recents, List view" as string | null,
 		filter: "" as string | null,
+		button: true,
 	};
 	const field = Object.assign(new EventTarget(), { value: "" });
 	const sort_key = new EventTarget();
@@ -79,6 +80,12 @@ function rig(images: t_img[] = [])
 					state.filter = text;
 				},
 			},
+			open_search: () =>
+			{
+				if (state.button)
+					log.push("search");
+				return state.button;
+			},
 			sort: () => state.sort === null ? null : {
 				label: state.sort,
 				click: () => void log.push("sort"),
@@ -93,6 +100,7 @@ function rig(images: t_img[] = [])
 				state.label = text;
 			},
 			is_typing: () => state.typing,
+			focus: () => void log.push("focus"),
 			remove: () =>
 			{
 				state.mounted = false;
@@ -106,7 +114,7 @@ function rig(images: t_img[] = [])
 		on_scrolled: () => void log.push("scrolled"),
 	};
 	const shelf = shelf_make(brk, world);
-	return { shelf, state, log, field, sort_key, scroll_target, inside };
+	return { shelf, state, log, field, sort_key, scroll_target, inside, f };
 }
 
 test("B1 only known thumbnail sizes get the 640 px picture", () =>
@@ -261,11 +269,6 @@ test("B9 typing and Escape reach Spotify's filter", () =>
 	assert.equal(r.field.value, "");
 	assert.equal(r.state.filter, "");
 	assert.equal(escape().stopped, false);
-	r.state.filter = null;
-	r.log.length = 0;
-	r.field.value = "x";
-	r.field.dispatchEvent(new Event("input"));
-	assert.deepEqual(r.log, []);
 });
 
 test("B10 the sort key clicks Spotify's", () =>
@@ -292,4 +295,71 @@ test("B11 only a scroll of the scaled list is reported", () =>
 	assert.equal(scroll(), 1);
 	r.scroll_target.scrolled = null;
 	assert.equal(scroll(), 0);
+});
+
+function type(r: ReturnType<typeof rig>, text: string): void
+{
+	r.field.value = text;
+	r.field.dispatchEvent(new Event("input"));
+}
+
+test("B12 without Spotify's input: search opened, then typed into", () =>
+{
+	const r = rig();
+	r.state.filter = null;
+	r.state.typing = true;
+	type(r, "a");
+	// Spotify's search takes the focus: the field must still not be reset
+	r.state.typing = false;
+	type(r, "ab");
+	assert.deepEqual(r.log, ["search"]);
+	r.f.fire_all();
+	r.shelf.sync();
+	assert.equal(r.field.value, "ab");
+	r.state.filter = "";
+	r.shelf.sync();
+	assert.equal(r.field.value, "ab");
+	r.log.length = 0;
+	r.f.fire_all();
+	assert.deepEqual(r.log, ["type ab", "focus"]);
+	assert.equal(r.f.jobs.size, 0);
+	assert.equal(r.shelf.missed(), 0);
+
+	const empty = rig();
+	empty.state.filter = null;
+	type(empty, "");
+	assert.deepEqual(empty.log, []);
+	assert.equal(empty.f.jobs.size, 0);
+});
+
+test("B13 no button or no input in time: counted, nothing typed", () =>
+{
+	const r = rig();
+	r.state.filter = null;
+	r.state.button = false;
+	type(r, "a");
+	assert.equal(r.shelf.missed(), 1);
+	assert.equal(r.f.jobs.size, 0);
+	r.state.button = true;
+	type(r, "ab");
+	for (let i = 0; i < 10; i++)
+	{
+		assert.equal(r.shelf.missed(), 1);
+		assert.deepEqual([...r.f.jobs.values()].map((j) => j.ms), [100]);
+		r.f.fire_all();
+	}
+	assert.equal(r.shelf.missed(), 2);
+	assert.equal(r.f.jobs.size, 0);
+	r.log.length = 0;
+	type(r, "abc");
+	assert.deepEqual(r.log, ["search"]);
+});
+
+test("B14 dispose ends a wait", () =>
+{
+	const r = rig();
+	r.state.filter = null;
+	type(r, "a");
+	r.shelf.dispose();
+	assert.equal(r.f.jobs.size, 0);
 });

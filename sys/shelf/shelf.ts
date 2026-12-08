@@ -1,6 +1,6 @@
 // sys/shelf: the library lying in a row, as a shelf: its scale, its covers
 // sharp at that scale, and the filter and sort bar in its header.
-import type { t_breaker } from "../breaker/index.ts";
+import type { t_breaker, t_handle } from "../breaker/index.ts";
 import { images_big_src } from "../../core/images/index.ts";
 
 export type t_shelf_img =
@@ -35,6 +35,7 @@ export type t_shelf_lib =
 	has_head: () => boolean;
 	mount_bar: () => void;
 	filter: () => t_shelf_filter | null;
+	open_search: () => boolean;
 	sort: () => { label: string; click: () => void } | null;
 	minimize: () => void;
 };
@@ -45,6 +46,7 @@ export type t_shelf_bar =
 	sort_key: EventTarget;
 	set_sort_label: (text: string) => void;
 	is_typing: () => boolean;
+	focus: () => void;
 	remove: () => void;
 };
 
@@ -60,6 +62,7 @@ export type t_shelf_world =
 export type t_shelf =
 {
 	sync: () => void;
+	missed: () => number;
 	dispose: () => void;
 };
 
@@ -76,6 +79,9 @@ const ROW_PX = 90;
 const MIN_SCALE = 1.7;
 // a cover's width in px before scaling
 const COVER_PX = 60;
+// how long Spotify's filter input may take to appear: looks x gap = 1 s
+const FILTER_LOOKS = 10;
+const FILTER_LOOK_MS = 100;
 
 type t_original = { srcset: string | null; sizes: string | null };
 
@@ -87,12 +93,61 @@ export function shelf_make(breaker: t_breaker, world: t_shelf_world): t_shelf
 	// each shelf picture's own srcset / sizes before we first touched it
 	const originals = new Map<t_shelf_img, t_original>();
 
+	// the pending look for Spotify's filter input, while its search opens
+	let wait: t_handle | null = null;
+	// texts Spotify never got: no search button, or no input in time
+	let missed = 0;
+
+	const look = (looks_left: number, had_focus: boolean): void =>
+	{
+		wait = breaker.later("filter", () =>
+		{
+			const filter = world.lib()?.filter();
+
+			/* 1. there: it gets what the field says now; its search took
+			   the focus from our field, which gets it back */
+			if (filter)
+			{
+				wait = null;
+				filter.type(bar.field.value);
+				if (had_focus)
+					bar.focus();
+				return;
+			}
+			/* 2. not yet: look again, a bounded number of times */
+			if (looks_left > 1)
+				look(looks_left - 1, had_focus);
+			else
+			{
+				wait = null;
+				missed++;
+			}
+		}, FILTER_LOOK_MS);
+	};
+
+	// Spotify mounts its filter input only in some states: without one, its
+	// own search button is pressed first
+	const forward = (): void =>
+	{
+		const lib = world.lib();
+		const filter = lib?.filter();
+
+		if (filter)
+			filter.type(bar.field.value);
+		// a pending look will take the newest text; no text, nothing to open
+		if (!lib || filter || wait !== null || !bar.field.value)
+			return;
+		const had_focus = bar.is_typing();
+
+		if (lib.open_search())
+			look(FILTER_LOOKS, had_focus);
+		else
+			missed++;
+	};
+
 	// the field writes into Spotify's own filter input, so React sees a user
 	// edit; the key clicks Spotify's sort button, whose menu opens as usual
-	breaker.on(bar.field, "input", () =>
-	{
-		world.lib()?.filter()?.type(bar.field.value);
-	});
+	breaker.on(bar.field, "input", forward);
 	breaker.on(bar.field, "keydown", (e: Event) =>
 	{
 		if ((e as KeyboardEvent).key !== "Escape" || !bar.field.value)
@@ -131,7 +186,9 @@ export function shelf_make(breaker: t_breaker, world: t_shelf_world): t_shelf
 		   a strip, so a row goes back to the sidebar size */
 		lib.minimize();
 		/* 4. the field shows what Spotify filters by */
-		if (filter && !bar.is_typing() && bar.field.value !== filter.value())
+		// (not while a text is still on its way there)
+		if (filter && wait === null && !bar.is_typing()
+			&& bar.field.value !== filter.value())
 			bar.field.value = filter.value();
 	};
 
@@ -210,6 +267,9 @@ export function shelf_make(breaker: t_breaker, world: t_shelf_world): t_shelf
 
 	const dispose = (): void =>
 	{
+		if (wait !== null)
+			breaker.cancel(wait);
+		wait = null;
 		bar.remove();
 		world.clear_scales();
 		for (const [img, o] of originals)
@@ -228,7 +288,7 @@ export function shelf_make(breaker: t_breaker, world: t_shelf_world): t_shelf
 		}
 	};
 
-	return { sync, dispose };
+	return { sync, missed: () => missed, dispose };
 }
 
 // write an input's value so React sees a user edit
@@ -292,6 +352,14 @@ function browser_lib(lib: HTMLElement, bar: HTMLElement): t_shelf_lib
 				type: (text) => type_into(input, text),
 			};
 		},
+		open_search: () =>
+		{
+			const b = lib.querySelector<HTMLElement>(
+				"button[aria-label=\"Search in Your Library\"]");
+
+			b?.click();
+			return b !== null;
+		},
 		sort: () =>
 		{
 			const b = lib.querySelector<HTMLElement>(
@@ -339,6 +407,7 @@ export function shelf_browser_world(host: () => HTMLElement | null,
 					label.textContent = text;
 			},
 			is_typing: () => document.activeElement === field,
+			focus: () => field.focus(),
 			remove: () => bar.remove(),
 		},
 		scroll_target: document,
