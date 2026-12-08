@@ -74,6 +74,11 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
   `data-tui-orient`; layout calls `meters.place()`, the tick `meters.sync_bar()`, the
   tail's `dispose` `meters.dispose()` (which now takes `--tui-cover` off, not the
   `oriented` loop). `setText` stays in the wiring for the library bar.
+- **sys/shelf** (H, the shelf and library bar of the layout section): `shelfEl`,
+  `shelfOrig`, and the owned `libBar` now live inside the value `shelf`. `placeHandles`
+  calls `shelf.sync()` (was `shelfSync`), the tail's `dispose` `shelf.dispose()`. It is
+  given `hostOf("lib")` and `handlesSoon` as functions; it reads `data-tui-orient` and
+  `data-tui-mini`, which layout still writes. `setText` stays for the meters.
 
 ## Shared state
 
@@ -106,6 +111,7 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
 | `sizes` | `{w: {key: px}, h: {key: px}}` (persisted: `tui-hud:sizes`) | px | layout 1299, 1537–1538, 1576 | layout 1300, 1308, 1536 | pinned track sizes the user dragged |
 | `handleKey` | `string` | – | layout 1381, 1458, 1490, 1497 | layout 1489 | key of the handles last placed |
 | `shelfEl` | `Element \| null` | – | layout 1405, 1418 | layout 1454 | the library shelf's list, when scaled |
+| `vmHost`, `dragFrac` | `Element \| null`, `number \| null` | `dragFrac`: 0..1 | layout 1591, 1594, 1630, 1641 | layout 1600–1605 | where the meters sit; the seek / volume fraction while dragging |
 | `active` | `t_leaf` | – | layout 1657, 1659, 1660 | layout 1755–1757 | the pane the keys act on |
 | `stats` | `{fast, full, bar, tintScans, ramp, hoverRules, kills}` | counts | gradients 606, 616; entity 714; hover 957; frames 1185, 1206 | tail 1820 (`window.__tuiHud.stats`) | handler counters, for debugging |
 
@@ -119,6 +125,7 @@ Owned nodes and observers that one section makes and others use (created once; o
 | `rootEl`, `mo` | entity 787–788 | tail 1781 (rescan root), 1791 |
 | `barMo` | frames 1169 | tail 1791 |
 | `layStyle`, `cinemaMo`, `handleBox`, `libBar`, `handleRo`, `dropEl` | layout | tail 1810, 1814 |
+| `layStyle`, `cinemaMo`, `handleBox`, `handleRo`, `vmeters`, `dropEl` | layout | tail 1810, 1814 |
 
 TWO WRITERS: `seen`: gradients, entity, tail (history listener)
 TWO WRITERS: `info`: gradients, entity
