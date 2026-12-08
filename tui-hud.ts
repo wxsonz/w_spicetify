@@ -15,6 +15,7 @@ import {
 import { images_big_src } from "./core/images/index.ts";
 import { breaker_make, breaker_browser_world } from "./sys/breaker/index.ts";
 import { palette_make } from "./sys/palette/index.ts";
+import { dissolve_make } from "./sys/dissolve/index.ts";
 
 (async function tuiHud() {
   const ID = "tui-hud";
@@ -766,19 +767,14 @@ ${dissolveCss}`;
   queueScan(rootEl);
 
   // ---------- dissolve runtime: classes that play the animation, always taken off again ----------
+  // sys/dissolve: dir "in" | "out"; extra = classes kept for the duration; after() runs when the dissolve is over (at
+  // once if motion is reduced). Old local names kept until the style pass.
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const live = new Map(); // element → { t: timer, cls: [classes to remove] }
-  const endDissolve = (el) => { const st = live.get(el); if (!st) return; cancel(st.t); el.classList.remove(...st.cls); live.delete(el); };
-  // dir "in" | "out"; extra = classes kept for the duration; after() runs when the dissolve is over (at once if motion is reduced)
-  function dissolve(el, dir, { extra = [], after } = {}) {
-    if (!el) return;
-    endDissolve(el);
-    if (reduced.matches) { after?.(); return; }
-    void el.offsetWidth; // restart the animation if one was cut short
-    const cls = [dir === "in" ? "tui-in" : "tui-out", ...extra];
-    el.classList.add(...cls);
-    live.set(el, { cls, t: later("dissolve-end", () => { endDissolve(el); after?.(); }, DIS_MS + 20) });
-  }
+  const dissolver = dissolve_make(brk, {
+    reduced_motion: () => reduced.matches,
+    restart: (el) => { void el.offsetWidth; }, // restart the animation if one was cut short
+  }, DIS_MS);
+  const dissolve = dissolver.play;
   // ---------- hover → dissolve, for everything ----------
   // Spotify's hover rules are read from its own stylesheets (hashed class names are used live, never stored): every
   // :hover / :focus-within rule that REVEALS something (opacity, visibility, display, width) becomes "play tui-dissolve-in
@@ -1768,7 +1764,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
       for (const ev of PEV) { try { Spicetify.Player.removeEventListener(ev, syncSoon); } catch { /* gone */ } }
       document.querySelector(NOW)?.removeAttribute("data-tui-play");
       document.querySelector('[data-testid="volume-bar"]')?.removeAttribute("data-tui-vol");
-      for (const el of [...live.keys()]) endDissolve(el);
+      dissolver.dispose();
       for (const h of [...leaving.keys()]) unleave(h);
       barEl?.classList.remove("tui-solid", "tui-leaving", "tui-in", "tui-out");
       barEl?.style.removeProperty("--tui-bar-c");

@@ -45,6 +45,10 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
   (palette section). The first run calls `palette.start()` (one poll, then every 3 s
   through the breaker); the tail's `dispose` calls `palette.dispose()`, which takes the
   six `--tui-<accent>` properties off (the tail's own list no longer names them).
+- **sys/dissolve** (E1): `live` now lives inside the value `dissolver` (dis-run
+  section); `dissolve` is its `play`, used by hud, frames and layout as before. The
+  tail's `dispose` calls `dissolver.dispose()`. `reduced` (the reduced-motion query)
+  stays in the wiring: hover reads it too.
 
 ## Shared state
 
@@ -62,7 +66,6 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
 | `rampSet` | `Set<Element>` | – | entity 698, 710, 755 | entity 747, 750 | the same pieces, iterable |
 | `tagged` | `Set<Element>` | – | entity 761–769; tail 1808 (clear) | tail 1807 | elements given structure attributes (`data-tui-grid` …) |
 | `pending`, `scanTimer` | `Set<Node>`, timer id | – | entity 772–786 | entity | roots queued for the next scan, and its timer |
-| `live` | `Map<Element, {t, cls}>` | – | dis-run 794, 795, 804 | tail 1797 (via `endDissolve`) | dissolves playing: their timer and classes to take off |
 | `cands` | `Map<key, {inSel, outSel, host, target, decl, kinds, state, nested, el0}>` | – | hover 839, 877, entries in `probeHover` / `applyDis`; tail 1781 (`state` "no" → "" on navigation) | hover 872, 922, 935; tail 1781 | hover rules of Spotify's that we copy to dissolve |
 | `kills` | `Set<selector>` | – | hover 840, 888 | hover 938 | hover rules to switch off (bumps, highlights) |
 | `sheetsDone` | `WeakSet<CSSStyleSheet>` | – | hover 841, 903, 905 | hover 902 | stylesheets already walked |

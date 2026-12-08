@@ -33,7 +33,8 @@ Differences from the book:
 - `core/images/`: a Spotify thumbnail URL → the same picture at 640 px
 - `sys/breaker/`: the circuit breaker every observer, timer, frame and listener runs through
 - `sys/palette/`: polls huewire's theme from the HUD server and sets the six accents
-- `tests/`: mirrors `core/` and `sys/`
+- `sys/dissolve/`: plays the dither dissolve on an element and always takes it off again
+- `tests/`: mirrors `core/` and `sys/` (`tests/sys/fake_world.ts`: the fake breaker world they share)
 - `tools/pin.mjs`: what the loaded extension sets in Spotify, as text (PROOF-3)
 - `tools/check/`: `contract_doc`, `no_cross`, `no_world`, `style`, run by `make check`
 
