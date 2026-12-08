@@ -10,7 +10,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-SNAKE_FILE = re.compile(r"^[a-z][a-z0-9_]*(\.test)?\.ts$")
+SNAKE_FILE = re.compile(r"^[a-z][a-z0-9_]*(\.test|\.d)?\.ts$")
 KR_BRACE = re.compile(
     r"^\t*(?:export\s+)?(?:async\s+)?(?:function\b|if\s*\(|else\b|for\s*\(|while\s*\(|try\b|catch\b|switch\s*\().*\{\s*$"
 )
@@ -28,7 +28,7 @@ BAD_TS = [
 
 def ts_files() -> list[Path]:
     out = []
-    for folder in ("core", "sys", "tests"):
+    for folder in ("core", "sys", "shared", "tests"):
         base = ROOT / folder
         if base.is_dir():
             out.extend(sorted(base.rglob("*.ts")))

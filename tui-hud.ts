@@ -16,10 +16,12 @@ import { images_big_src } from "./core/images/index.ts";
 import { breaker_make, breaker_browser_world } from "./sys/breaker/index.ts";
 import { palette_make } from "./sys/palette/index.ts";
 import { dissolve_make } from "./sys/dissolve/index.ts";
+import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts";
 
 (async function tuiHud() {
   const ID = "tui-hud";
-  const HUD_URL = localStorage.getItem(`${ID}:url`) || "http://127.0.0.1:7787/?embed=1";
+  // checked where it comes in (CODE-6): anything but an http(s) URL falls back to the local server
+  const HUD_URL = hud_url_checked(localStorage.getItem(`${ID}:url`), "http://127.0.0.1:7787/?embed=1");
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   while (!document.querySelector("#global-nav-bar") || !window.Spicetify?.Platform || !Spicetify.Player) await sleep(100);
 
@@ -969,75 +971,10 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
 
   // ---------- the HUD pane ----------
   const grid = () => document.querySelector("#global-nav-bar")?.parentElement;
-  const pane = document.createElement("div");
-  pane.id = ID;
-  pane.innerHTML = `<div class="msg">connecting to <b>audio-hud</b>…</div>`;
-  const msg = pane.querySelector(".msg");
-  let frame = null, shown = localStorage.getItem(`${ID}:shown`) !== "0";
-  // no server, no pane: it stays out of the layout (hidden, pruned) until a probe finds the server again
-  let offline = true;
-  pane.classList.add("offline");
-  const setOffline = (v) => { if (offline === v) return; offline = v; pane.classList.toggle("offline", v); try { applyLayout(); } catch { /* before the layout exists */ } };
-
-  // the iframe is the HUD itself (its own origin, worker and SSE); it only exists while the pane is shown,
-  // so hiding it stops the capture and the DSP. Reachability first, so a dead server gets a hint, not an error page.
-  let probing = false;
-  async function connect() {
-    if (!shown || frame || probing) return;
-    probing = true;
-    try {
-      // bounded: a probe that never settles would leave `probing` set and the pane stuck on "connecting…" for good
-      await fetch(new URL("/theme", HUD_URL), { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(3000) });
-      if (shown && !frame) {
-        frame = document.createElement("iframe");
-        frame.src = HUD_URL;
-        frame.allow = "autoplay";
-        pane.appendChild(frame);
-        msg.hidden = true;
-      }
-      setOffline(false);
-    } catch {
-      if (frame) { frame.remove(); frame = null; }
-      setOffline(true);
-    } finally { probing = false; }
-  }
-  // while it shows, the server is checked now and then: if it goes away the pane goes with it
-  let aliveAt = 0;
-  async function alive() {
-    if (!frame || probing || performance.now() - aliveAt < 5000) return;
-    aliveAt = performance.now();
-    probing = true;
-    try { await fetch(new URL("/theme", HUD_URL), { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(3000) }); }
-    catch { if (frame) { frame.remove(); frame = null; } setOffline(true); }
-    finally { probing = false; }
-  }
-  function show(v) {
-    const changed = v !== shown;
-    shown = v;
-    localStorage.setItem(`${ID}:shown`, v ? "1" : "0");
-    if (button) button.active = v;
-    if (v) {
-      pane.classList.remove("collapsed");
-      applyLayout();
-      if (changed) dissolve(pane, "in");
-      void connect();
-    } else if (changed) {
-      // dissolve out first; the collapse (and the iframe, which stops the capture) waits for it
-      dissolve(pane, "out", { after: () => { if (shown) return; pane.classList.add("collapsed"); applyLayout(); if (frame) { frame.remove(); frame = null; } } });
-    }
-  }
-  pane.classList.toggle("collapsed", !shown);
-
-  // ---------- toggle: a player-bar button and Ctrl+Alt+H ----------
-  const ICON = `<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M1 13h2V7H1zm3 0h2V3H4zm3 0h2V9H7zm3 0h2V5h-2zm3 0h2v-3h-2z"/></svg>`;
-  let button = null;
-  try {
-    button = new Spicetify.Playbar.Button("audio-hud", ICON, () => show(!shown), false, shown);
-    button.register();
-  } catch { /* old Spicetify: the key still works */ }
-  on(document, "keydown", (e) => {
-    if (e.ctrlKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === "h") { e.preventDefault(); show(!shown); }
-  }, true);
+  // the pane, its iframe (the HUD itself, only while shown and its server answers) and its toggle (a player-bar
+  // button and Ctrl+Alt+H): sys/hud. Old local names kept until the style pass.
+  const hud = hud_make(brk, hud_browser_world(ID, HUD_URL, grid, () => applyLayout()), dissolver);
+  const pane = hud.el, show = hud.show;
 
   // ---------- pane frames: [n] title in the top border, status in the bottom one ----------
   const mmss = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -1207,7 +1144,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   on(document, "scroll", footSoon, { capture: true, passive: true });
 
   // ---------- keep it docked (React may rebuild the root) ----------
-  const dock = () => { const g = grid(); if (g && pane.parentElement !== g) g.appendChild(pane); if (g?.parentElement?.classList.contains("Root")) tag(g, "data-tui-grid", true); };
+  const dock = () => { hud.dock(); const g = grid(); if (g?.parentElement?.classList.contains("Root")) tag(g, "data-tui-grid", true); };
   dock();
   // ---------- layout: the five panes in any arrangement ----------
   // A tmux-style split tree: a leaf is a pane, a node splits its box in two, side by side ("h") or stacked ("v").
@@ -1221,7 +1158,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   // the tree, its checks and moves: core/layout (old names kept until the style pass)
   const DEFAULT_LAYOUT = LAYOUT_DEFAULT;
   const prune = layout_prune, validLayout = layout_valid, moved = layout_moved;
-  const hudUp = () => !pane.classList.contains("collapsed") && !pane.classList.contains("offline");
+  const hudUp = hud.is_up;
   let layout = (() => { try { const l = JSON.parse(localStorage.getItem(`${ID}:layout`) ?? "null"); return validLayout(l) ? l : DEFAULT_LAYOUT; } catch { return DEFAULT_LAYOUT; } })();
   const isDefault = () => JSON.stringify(layout) === JSON.stringify(DEFAULT_LAYOUT);
   function setLayout(next) {
@@ -1525,7 +1462,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
     h.setPointerCapture(e.pointerId);
     h.classList.add("on");
     const ws = ax === "x" ? G.cw : G.rw, s0 = ws[tgt.t], room = ws[i] + ws[i + 1], p0 = ax === "x" ? e.clientX : e.clientY;
-    if (frame) frame.style.pointerEvents = "none";
+    hud.block_pointer(true);
     let last = s0;
     const move = (ev) => {
       last = Math.max(48, Math.min(room - 48, s0 + tgt.sign * ((ax === "x" ? ev.clientX : ev.clientY) - p0)));
@@ -1535,7 +1472,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
     const up = () => {
       h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up);
       h.classList.remove("on");
-      if (frame) frame.style.pointerEvents = "";
+      hud.block_pointer(false);
       tgt.save(last);
       handlesSoon();
     };
@@ -1736,7 +1673,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   tagStructure();
   applyLayout();
   frameAll();
-  if (shown) void connect();
+  hud.start();
   palette.start();
   // mirror play state and volume onto the bar, for the glyph before the title and the number by the volume meter
   const syncBar = () => {
@@ -1752,7 +1689,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   const syncSoon = () => later("sync", syncBar, 50);
   const PEV = ["onplaypause", "onvolume", "songchange"];
   for (const ev of PEV) { try { Spicetify.Player.addEventListener(ev, syncSoon); } catch { /* gone */ } }
-  every("tick", () => { dock(); tagStructure(); applyLayout(); frameAll(); syncBar(); entityRamp(); topBar(); if (shown && !frame) void connect(); else void alive(); }, 1000, 20);
+  every("tick", () => { dock(); tagStructure(); applyLayout(); frameAll(); syncBar(); entityRamp(); topBar(); hud.tick(); }, 1000, 20);
   const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { for (const c of cands.values()) if (c.state === "no") c.state = ""; probeDirty = true; later("h-probe", probeSoon, 900); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { seen = new WeakSet(); queueScan(rootEl); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
 
   disposeFn = function dispose() {
@@ -1769,14 +1706,12 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
       barEl?.classList.remove("tui-solid", "tui-leaving", "tui-in", "tui-out");
       barEl?.style.removeProperty("--tui-bar-c");
       barContent?.classList.remove("tui-in", "tui-out");
-      pane.classList.remove("tui-in", "tui-out");
       for (const e of document.querySelectorAll("[data-tui-leave]")) e.removeAttribute("data-tui-leave");
-      try { button?.deregister(); } catch { /* gone */ }
+      hud.dispose(); // its button, and the pane off the page
       for (const fr of frames.values()) { fr.frame.remove(); delete fr.host.dataset.tuiPane; }
       for (const el of [...touched]) unput(el);
       for (const e of tagged) for (const a of ["data-tui-grid", "data-tui-thead", "data-tui-sub", "data-tui-area"]) e.removeAttribute(a);
       tagged.clear();
-      pane.remove();
       style.remove(); dis.remove(); layStyle.remove(); dropEl.remove(); handleBox.remove(); libBar.remove(); handleRo.disconnect(); cinemaMo.disconnect();
       for (const e of overlays) e.removeAttribute("data-tui-overlay");
       document.querySelectorAll("[data-tui-gone]").forEach((e) => e.removeAttribute("data-tui-gone"));

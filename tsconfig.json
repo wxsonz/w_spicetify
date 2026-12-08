@@ -20,6 +20,7 @@
 	"include": [
 		"core/**/*.ts",
 		"sys/**/*.ts",
+		"shared/**/*.d.ts",
 		"tests/**/*.ts"
 	]
 }

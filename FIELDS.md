@@ -49,6 +49,15 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
   section); `dissolve` is its `play`, used by hud, frames and layout as before. The
   tail's `dispose` calls `dissolver.dispose()`. `reduced` (the reduced-motion query)
   stays in the wiring: hover reads it too.
+- **sys/hud** (E2, the hud + toggle + dock sections): `pane`, `frame`, `shown`,
+  `offline`, `probing`, `aliveAt`, `button` (and `msg`) now live inside the value
+  `hud`, one writer, so `button` is no longer written by two sections. Others reach it
+  only through its functions: frames, dock and layout read `pane` (= `hud.el`), layout's
+  `hudUp` is `hud.is_up`, the resize drag calls `hud.block_pointer` (it used to set the
+  iframe's `pointer-events` itself), the first run calls `hud.start()`, the tick
+  `hud.tick()`, the tail's `dispose` `hud.dispose()`, and `window.__tuiHud.show` is
+  `hud.show`. `dock` stays in the wiring for its grid tag (the structure tags are not
+  the HUD's job) and calls `hud.dock()`. `HUD_URL` is checked where it is read.
 
 ## Shared state
 
@@ -76,13 +85,6 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
 | `sheetsTimer`, `probeTimer` | timer id | – | hover 964–965, 972–973 | – | pending walks / probes |
 | `chain` | `Element[]` | – | hover 978, 993 | hover 988, 991 | hovered hosts, innermost first |
 | `leaving` | `Map<Element, timer id>` | – | hover 979, 980, 985 | hover 992; tail 1798 (via `unleave`) | hosts dissolving out after the pointer left |
-| `pane` | `HTMLDivElement` (`#tui-hud`) | – | hud 1000–1002 | hud; frames 1095; dock 1238; layout 1252, 1269, 1279, 1304, 1312; tail 1802, 1809 | the HUD pane's element ([4]) |
-| `frame` | `HTMLIFrameElement \| null` | – | hud 1004, 1020–1022, 1028, 1039, 1054 | hud 1014–1035; layout 1552, 1562 (sets its `pointer-events` during a resize drag); tail 1779 | the audio-hud iframe, while connected |
-| `shown` | `boolean` (persisted: `tui-hud:shown`) | – | hud 1004, 1044 | hud; toggle 1063, 1067; layout 1763 (first run); tail 1779 | the user wants the HUD |
-| `offline` | `boolean` | – | hud 1006, 1008 | hud (via `pane.offline`, read by layout 1252) | the HUD server is not answering |
-| `probing` | `boolean` | – | hud 1012–1040 | hud 1014, 1035 | a connect is in flight |
-| `aliveAt` | `number` | ms (`performance.now`) | hud 1033, 1036 | hud 1035 | the last time the server answered |
-| `button` | Spicetify `Playbar.Button \| null` | – | toggle 1061, 1063; hud 1046 (`button.active`) | toggle 1064; tail 1804 | the player-bar toggle |
 | `npvWas`, `npvCovered` | `boolean`, `t_leaf[]` | – | frames 1123 (declared); layout 1324, 1330 | frames 1130; layout 1323, 1326 | the expanded view was up at the last layout, and the panes it covered |
 | `frames` | `Map<pane def, {host, frame, t, f, tv, fv}>` | – | frames 1128, 1135, 1147 | frames 1134, 1138; tail 1805 | each pane's frame element and its last texts |
 | `footRaf` | rAF id | – | frames 1157–1158 | – | pending footer update |
@@ -121,13 +123,12 @@ TWO WRITERS: `curBg`: gradients, entity
 TWO WRITERS: `cands`: hover, tail (history listener resets `state`)
 TWO WRITERS: `probeDirty`: hover, tail (history listener)
 TWO WRITERS: `tintEl`, `tintMissAt`: frames, tail (history listener)
-TWO WRITERS: `button`: toggle, hud (`button.active`)
 TWO WRITERS: `npvWas`, `npvCovered`: frames (declaration only), layout
 TWO WRITERS: `stats`: gradients, entity, hover, frames (each its own keys)
 TWO WRITERS: `tagged`: entity, tail (`dispose`; teardown only)
 
-Also crossing a border, though no field is written: layout sets the HUD iframe's
-`pointer-events` (1552, 1562), and entity calls `styleMo.takeRecords` (758).
+Also crossing a border, though no field is written: entity calls
+`styleMo.takeRecords` (758).
 
 ## Proposed `sys/` folders, and the order to cut them
 A proposal for the overseer and the owner; nothing here is changed yet. Each folder

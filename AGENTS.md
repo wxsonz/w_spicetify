@@ -34,6 +34,8 @@ Differences from the book:
 - `sys/breaker/`: the circuit breaker every observer, timer, frame and listener runs through
 - `sys/palette/`: polls huewire's theme from the HUD server and sets the six accents
 - `sys/dissolve/`: plays the dither dissolve on an element and always takes it off again
+- `sys/hud/`: audio-hud docked as pane [4]: its pane, iframe, player-bar button and Ctrl+Alt+H
+- `shared/spicetify.d.ts`: the `Spicetify` global, typed only as far as `sys/` uses it
 - `tests/`: mirrors `core/` and `sys/` (`tests/sys/fake_world.ts`: the fake breaker world they share)
 - `tools/pin.mjs`: what the loaded extension sets in Spotify, as text (PROOF-3)
 - `tools/check/`: `contract_doc`, `no_cross`, `no_world`, `style`, run by `make check`
@@ -43,8 +45,8 @@ Differences from the book:
   `<folder>_make(breaker, world, ...) -> { ..., dispose }`, made once in `tui-hud.ts`,
   its `dispose` called from the wiring's. What the outside world gives (clock, timers,
   fetch, the page) is passed in as `t_<folder>_world`, so tests run on fakes (PROOF-9).
-- `Spicetify` gets one small declaration, with only what `sys/` uses, in
-  `shared/spicetify.d.ts`, when the first folder that uses it is cut (none does yet).
+- `Spicetify` is declared once, with only what `sys/` uses, in `shared/spicetify.d.ts`;
+  add to it when a folder needs more, never `any`.
 - Spotify's DOM is React's: restyle and tag, never move or rebuild its nodes.
 - Selectors: `data-testid`, aria labels, ids, grid area names. Never hashed class names.
 - Every observer, timer, frame, interval and listener goes through the circuit breaker
