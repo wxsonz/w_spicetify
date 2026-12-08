@@ -141,11 +141,13 @@
   const iconCss = ICONS.map(([sel, cp, px, extra = ""]) => {
     const sels = sel.split(/,\s*(?![^()]*\))/);
     // (Spotify's buttons keep a flex gap for the hidden icon's empty wrapper: it would push the glyph off-centre)
-    return `${sels.map((s) => `${s} svg`).join(",")} { display: none !important; }\n` +
+    // (the like key also gets a lottie layer, a div in the icon wrapper, while it animates: it would play beside our glyph)
+    return `${sels.map((s) => `${s} svg, ${s} [class*="button__icon-wrapper"] > div`).join(",")} { display: none !important; }\n` +
       (/>\s*span$/.test(sel) ? "" : `${sels.join(",")} { column-gap: 0 !important; }\n`) +
       `${sels.map((s) => `${s}::before`).join(",")} { content: "\\${cp.toString(16)}" !important; position: static !important;
         display: inline-block !important; font: 400 ${px}px/1 var(--tui-icon) !important; width: auto !important; height: auto !important;
-        border: 0 !important; background: none !important; inset: auto !important; translate: ${glyphShift(cp, px)}; ${extra} }`;
+        border: 0 !important; background: none !important; inset: auto !important; border-radius: 0 !important;
+        transform: none !important; translate: ${glyphShift(cp, px)}; ${extra} }`; // (transform: Spotify's "on" dot under shuffle / repeat is this ::before, centred by translate(-50%))
   }).join("\n");
 
   // ---------- dissolve: what appears or vanishes goes through the dither, 16 Bayer steps, not a fade ----------
@@ -156,6 +158,9 @@
   const POPUPS = '#context-menu, [role="menu"], .main-contextMenu-menu, [role="tooltip"], #search-dropdown, [role="dialog"]';
   const dissolveCss = `
 :root { --tui-dis: ${DIS_MS}ms; }
+/* Spotify's own slides (View Transitions: the expanded now-playing view, the full library) are switched off: what
+   appears or vanishes dissolves instead (frameAll dissolves the view and what it uncovers) */
+::view-transition-group(*), ::view-transition-image-pair(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 @keyframes tui-dissolve-in { ${FRAMES(RANGE(1, 16))}\n100% { -webkit-mask-image: none; mask-image: none; } }
 @keyframes tui-dissolve-out { ${FRAMES(RANGE(15, 0))}\n100% { -webkit-mask-image: ${dither(0)}; mask-image: ${dither(0)}; } }
 @media (prefers-reduced-motion: no-preference) {
@@ -189,6 +194,8 @@
   --tui-blue: var(--spice-text); --tui-magenta: var(--spice-text); --tui-cyan: var(--spice-text);
   --tui-m-light: ${M_LIGHT};
   --tui-hud-h: ${Number(localStorage.getItem(`${ID}:h`)) || 200}px;
+  --tui-hud-w: ${Number(localStorage.getItem(`${ID}:w`)) || 420}px;
+  --tui-player-w: ${Number(localStorage.getItem(`${ID}:pw`)) || 380}px;
   --panel-gap: 10px;
 }
 
@@ -254,11 +261,150 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
 
 /* ---- the HUD pane ---- */
 #${ID} { grid-area: tui-hud; height: var(--tui-hud-h); min-height: 0; display: flex; }
-#${ID}.collapsed { display: none; }
+#${ID}[data-tui-fill] { height: auto; align-self: stretch; }
+#${ID}.collapsed, #${ID}.offline { display: none; }
 #${ID} iframe { flex: 1; width: 100%; height: 100%; border: 0; background: var(--tui-bg); margin: 2px 4px; }
 #${ID} .msg { margin: auto; color: var(--tui-dim); font: 12px var(--tui-font); white-space: pre; }
 #${ID} .msg b { color: var(--tui-hot); font-weight: 600; }
-#${ID} .grip { position: absolute; left: 0; right: 0; top: -6px; height: 10px; cursor: ns-resize; z-index: 8; }
+/* a pane standing in a column (side by side with others): the HUD takes a width instead of a height */
+#${ID}[data-tui-orient="col"] { height: auto; width: var(--tui-hud-w); }
+/* ---- each pane, turned: what a pane looks like when it stands the other way round ---- */
+/* [5] player as a column: progress is a meter down the left side (filling top to bottom), volume a fader up the
+   right (filling bottom to top); between them the cover (big, sharp), the title, the transport keys and the other keys */
+[data-tui-pane="5"][data-tui-orient="col"] { width: var(--tui-player-w); }
+[data-tui-pane="5"][data-tui-orient="col"] > .tui-frame { inset: 12px 8px 4px; }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} { position: absolute !important; inset: 14px 9px 5px !important; top: 14px !important;
+  width: auto !important; height: auto !important; min-width: 0 !important; }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div { flex-direction: column !important; align-items: center !important; justify-content: center !important;
+  gap: 22px; height: 100% !important; padding: 16px 64px !important; box-sizing: border-box; }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div { width: 100% !important; max-width: none !important; min-width: 0 !important; justify-content: center !important; flex: none !important; }
+[data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-widget-v2"] { flex-direction: column !important; align-items: center !important; gap: 10px; text-align: center; width: 100% !important; }
+[data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-widget-v2"] > :not([data-testid="cover-art-container"]) { justify-content: center; max-width: 100%; }
+[data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-widget-v2"] :is(span, a) { white-space: normal !important; }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} [data-testid="cover-art-container"] { width: min(100%, 240px) !important; height: auto !important; aspect-ratio: 1; margin: 0 !important; }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} [data-testid="cover-art-container"] :is(div, button, img) { width: 100% !important; height: 100% !important; }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} [data-testid="cover-art-container"] img { content: var(--tui-cover); }
+[data-tui-pane="5"][data-tui-orient="col"] [data-testid="player-controls"] > :nth-child(2) { display: none !important; }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div:last-child, [data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div:last-child > div { flex-wrap: wrap !important; justify-content: center !important; row-gap: 8px; }
+[data-tui-pane="5"][data-tui-orient="col"] [data-testid="volume-bar"] > div:not(:first-child), [data-tui-pane="5"][data-tui-orient="col"] [data-testid="volume-bar"]::after { display: none !important; }
+.tui-vm { display: none; position: absolute; top: 24px; bottom: 14px; width: 8ch; z-index: 3; flex-direction: column; align-items: center; gap: 6px;
+  font: var(--tui-fs)/1 var(--tui-font); color: var(--tui-dim); white-space: nowrap; }
+[data-tui-orient="col"] > .tui-vm { display: flex; }
+.tui-vm.prog { left: 14px; } .tui-vm.vol { right: 14px; }
+.tui-vm .a { color: var(--tui-fg); }
+.tui-vm .m { flex: 1; width: 12px; box-sizing: border-box; border: 1px solid var(--tui-line); position: relative; cursor: pointer; touch-action: none; }
+.tui-vm .m::before, .tui-vm .m i { content: ""; position: absolute; left: 1px; right: 1px;
+  -webkit-mask: linear-gradient(#000 0 5px, transparent 5px) 0 0 / 100% 7px repeat-y; mask: linear-gradient(#000 0 5px, transparent 5px) 0 0 / 100% 7px repeat-y; }
+.tui-vm .m::before { top: 2px; bottom: 2px; background: color-mix(in srgb, var(--tui-dim) 35%, transparent); }
+.tui-vm .m i { background: var(--tui-hot); height: calc((100% - 4px) * var(--f, 0)); }
+.tui-vm.prog .m i { top: 2px; }
+/* the fader fills from the bottom: its cells are counted from the bottom edge too, so fill and track line up */
+.tui-vm.vol .m i { bottom: 2px; }
+.tui-vm.vol .m::before, .tui-vm.vol .m i { -webkit-mask-position: 0 100%; mask-position: 0 100%; }
+.tui-vm .m:hover { border-color: var(--tui-hot); }
+/* [3] the now-playing view as a row (a wide, short strip): its sections flow into columns, read left to right */
+[data-tui-pane="3"][data-tui-orient="row"] aside[aria-label="Now playing view"] [data-overlayscrollbars-viewport] { overflow-x: auto !important; overflow-y: hidden !important; }
+[data-tui-pane="3"][data-tui-orient="row"] aside[aria-label="Now playing view"] [data-overlayscrollbars-viewport] > div { display: block !important; height: 100% !important;
+  columns: 340px; column-gap: 24px; column-fill: auto; box-sizing: border-box; }
+[data-tui-pane="3"][data-tui-orient="row"] aside[aria-label="Now playing view"] [data-overlayscrollbars-viewport] > div > :nth-child(2) { display: contents !important; }
+[data-tui-pane="3"][data-tui-orient="row"] aside[aria-label="Now playing view"] [data-overlayscrollbars-viewport] > div > :first-child { max-height: 100%; aspect-ratio: 1; width: auto !important; max-width: 100%; overflow: hidden; }
+[data-tui-pane="3"][data-tui-orient="row"] aside[aria-label="Now playing view"] [data-overlayscrollbars-viewport] > div > :nth-child(2) > * { break-inside: avoid; margin-bottom: 16px; }
+[data-tui-pane="3"][data-tui-orient="row"] aside[aria-label="Now playing view"] .os-scrollbar-vertical { display: none !important; }
+/* [1] library as a row: the shelf runs sideways, its covers as tall as the strip. The list is virtualized on its
+   vertical scroll, so it is not re-flowed: its scroller is turned a quarter and scaled by k = strip height / one row
+   (JS sets --tui-shelf-k), each cover turned back. Spotify still scrolls it vertically and renders the right rows
+   (its layout length is the strip's width / k), and the wheel moves it along the strip.
+   (Only the collapsed, covers-only library: the full list reads fine as a list in a wide strip.) */
+#Desktop_LeftSidebar_Id[data-tui-orient="row"] { width: auto !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX { flex-direction: row !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX > :first-child { flex: none !important; width: 72px; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX > :nth-child(2) { flex: 1 1 0 !important; min-width: 0; height: auto !important; position: relative; container-type: size; overflow: hidden; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX > :nth-child(2) > [data-overlayscrollbars-viewport] {
+  position: absolute !important; left: 0 !important; top: 0 !important; max-height: none !important;
+  width: calc(100cqh / var(--tui-shelf-k, 1)) !important; height: calc(100cqw / var(--tui-shelf-k, 1)) !important;
+  transform: translateY(100cqh) rotate(-90deg) scale(var(--tui-shelf-k, 1)); transform-origin: 0 0; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX > :nth-child(2) > .os-scrollbar { display: none !important; }
+/* collapsed: each cover turned back upright, grown from 48 to 60 of its 64px slot (narrower gaps) */
+#Desktop_LeftSidebar_Id[data-tui-orient="row"][data-tui-mini] [role="row"] [class*="__header-side"] > [class*="__header-side"] { rotate: 90deg; scale: 1.25; }
+/* expanded: the header (title, filters, search / sort) is a column on the left; each row a card (cover over its name),
+   upright, 64 units wide and as long as the turned row (R = strip height / k); text sized in units of 1/k so it reads 12px */
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child { width: 352px; overflow: hidden; padding: 6px 10px 4px 12px; box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+/* header column: one tight title row (title, then + and expand as small keycaps), the filter chips wrapping onto lines */
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child > header { padding: 0 !important; margin: 0 !important; width: 100% !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child > header > div { width: 100% !important; justify-content: space-between !important; padding: 0 !important; min-height: 0 !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child :is(button[aria-label="Create"], button[aria-label="Expand Your Library"]) {
+  width: 24px !important; height: 24px !important; min-width: 0 !important; min-block-size: 0 !important; padding: 0 !important; border: 1px solid var(--tui-line) !important; background: var(--tui-bg) !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child :is(button[aria-label="Create"], button[aria-label="Expand Your Library"]):hover { background: var(--tui-sel) !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child button[aria-label="Create"] > span { display: none !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child > header :is(div, button) { margin-inline: 0 !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child button[aria-label="Collapse Your Library"] { transform: none !important; gap: 1ch; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child > header ~ div { width: 100% !important; padding: 0 !important; margin: 0 !important; height: auto !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child > header ~ div :is(div, [role="presentation"]):has(> [aria-label="Filter options"]),
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child > header ~ div > div { overflow: visible !important; width: 100% !important; height: auto !important; mask: none !important; -webkit-mask: none !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [aria-label="Filter options"] { flex-wrap: wrap !important; row-gap: 2px; column-gap: 0; width: 100% !important; transform: none !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [aria-label="Filter options"] [data-encore-id="chip"] > span { padding-inline: 3px !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [aria-label="Filter options"] [data-encore-id="chip"] { margin: 0 !important; }
+/* the header's last line: filter field and sort key (ours, wired to Spotify's own: see libBar) */
+.tui-libbar { display: none; width: 100%; gap: 6px; align-items: center; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .tui-libbar { display: flex; }
+.tui-libbar label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 1ch; height: 24px; box-sizing: border-box; padding: 0 6px;
+  border: 1px solid var(--tui-line); background: var(--tui-bg); color: var(--tui-dim); font: var(--tui-fs)/1 var(--tui-font); cursor: text; }
+.tui-libbar label:focus-within { border-color: var(--tui-hot); color: var(--tui-hot); }
+.tui-libbar label b { font: 400 14px/1 var(--tui-icon); font-weight: 400; }
+.tui-libbar input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--tui-fg); font: var(--tui-fs)/1 var(--tui-font) !important; }
+.tui-libbar input::placeholder { color: var(--tui-dim); }
+.tui-libbar button { flex: none; height: 24px; box-sizing: border-box; padding: 0 8px; display: inline-flex; align-items: center; gap: 1ch;
+  border: 1px solid var(--tui-line); background: var(--tui-bg); color: var(--tui-fg); font: var(--tui-fs)/1 var(--tui-font) !important; cursor: pointer; white-space: nowrap; }
+.tui-libbar button b { color: var(--tui-dim); font-weight: 400; }
+.tui-libbar button:hover { background: var(--tui-sel); }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [aria-label="Filter options"] > *, #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [aria-label="Filter options"] > * > * { height: 22px !important; }
+/* a card's own small icons (now playing, pinned, downloaded) at their size on screen, not grown with the shelf */
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__header"]:not([class*="header-side"]) svg {
+  width: calc(12 * var(--u)) !important; height: calc(12 * var(--u)) !important; flex: none; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child > header ~ div > div > div:not([role]):not(:has([aria-label="Filter options"])) { display: none !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] > div { position: relative; height: 64px; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :nth-child(2) > [data-overlayscrollbars-viewport] {
+  --R: calc(100cqh / var(--tui-shelf-k, 1)); --u: calc(1px / var(--tui-shelf-k, 1)); }
+/* a card is centred on its own row (the list pads its rows), so it sits mid-strip whatever the padding */
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] > div > div {
+  position: absolute !important; width: 58px !important; height: calc(var(--R) - 8 * var(--u)) !important; left: calc(50% - 29px) !important; top: calc(32px - (var(--R) - 8 * var(--u)) / 2) !important;
+  rotate: 90deg; display: grid !important; grid-template: auto auto / 100% !important; justify-items: center; align-content: center; gap: calc(3 * var(--u));
+  padding: 0 2px !important; box-sizing: border-box; overflow: hidden !important; }
+/* Spotify's own search / sort row (the scroller's first child, before the list) is folded away: the header's bar
+   (.tui-libbar) stands in for it. Kept in place at no size, so the sort menu still has something to open from. */
+#Desktop_LeftSidebar_Id[data-tui-orient="row"] button[aria-label="Expand Your Library"] { display: none !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :nth-child(2) > [data-overlayscrollbars-viewport] > div > :first-child:not(:has([role="grid"])) {
+  height: 0 !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; overflow: hidden !important; visibility: hidden; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__header-side"]:not([class*="flex"]) {
+  width: min(56px, calc(var(--R) - 46 * var(--u))) !important; height: min(56px, calc(var(--R) - 46 * var(--u))) !important; margin: 0 !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__header-side"] :is(div, img) { width: 100% !important; height: 100% !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__header"]:not([class*="header-side"]) { width: 100% !important; min-width: 0; justify-content: center; text-align: center; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__column"] { width: 100% !important; min-width: 0; align-items: center; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__column"] > * { display: block !important; max-width: 100%; min-width: 0;
+  white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] :is(p, span, a) {
+  font-size: calc(12 * var(--u)) !important; line-height: 1.3 !important; max-width: 100%; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- layout: pane titles are handles; dragging one shows where it lands ---- */
+.tui-frame .t { pointer-events: auto; cursor: grab; }
+html.tui-dragging, html.tui-dragging * { cursor: grabbing !important; user-select: none !important; }
+.tui-drop { position: fixed; z-index: 10000; pointer-events: none; box-sizing: border-box; border: 2px solid var(--tui-hot);
+  background: color-mix(in srgb, var(--tui-hot) 14%, transparent); display: flex; align-items: center; justify-content: center; }
+.tui-drop span { font: 700 12px/1 var(--tui-font); color: var(--tui-bg); background: var(--tui-hot); padding: 3px 1ch; white-space: pre; }
+.tui-drop[hidden] { display: none; }
+/* resize handles: the gaps between panes; a line lights up under the pointer */
+.tui-handles { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+.tui-handle { position: absolute; pointer-events: auto; touch-action: none; }
+.tui-handle.x { cursor: col-resize; } .tui-handle.y { cursor: row-resize; }
+.tui-handle::after { content: ""; position: absolute; background: var(--tui-hot); opacity: 0; }
+.tui-handle.x::after { top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; }
+.tui-handle.y::after { left: 0; right: 0; top: calc(50% - 1px); height: 2px; }
+.tui-handle:hover::after, .tui-handle.on::after { opacity: 1; }
+/* a sidebar laid out as a row (above / below others) fills its width instead of keeping its own panel width */
+[data-tui-pane="3"][data-tui-orient="row"] :is(.Root__right-sidebar-peek, .Root__right-sidebar-overlayWrapper, .Root__right-sidebar-peekContent, .Root__right-sidebar-peekContent > div) { width: 100% !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"] > :not(.tui-frame):not(.LayoutResizer__resize-bar) { width: 100% !important; }
+[data-tui-pane].tui-lifted > .tui-frame { border-color: var(--tui-hot); border-style: dashed; }
 
 /* ---- the main pane's sticky header: shown exactly when its title is (JS sets .tui-solid), never half-visible;
    the 60 % black layer is folded into its colour */
@@ -360,6 +506,8 @@ img, video { outline-offset: -1px; }
 /* the frame hugs the bar, 12px below the HUD's border so the [5] label sits in clear space */
 [data-tui-pane="5"] > .tui-frame { inset: 12px 8px 4px; }
 ${NOW} { position: relative; top: 4px; }
+/* the right-hand keys keep the same 8px off the frame as the cover does on the left (the last key's 2px margin + 6px) */
+${NOW} > div { padding-right: 6px !important; }
 /* cover: a 1px box with a 3px gap round the picture, like an image placed in a terminal cell */
 ${NOW} [data-testid="cover-art-container"] { box-sizing: border-box; width: 58px !important; height: 58px !important; padding: 3px;
   border: 1px solid var(--tui-line); outline: 0 !important; background: var(--tui-bg); }
@@ -403,7 +551,7 @@ ${NOW} [data-testid="volume-bar-toggle-mute-button"] { background: transparent !
 /* meters: 12px boxes (the end caps) holding the segmented cells */
 [data-testid="progress-bar"] { --progress-bar-height: 8px !important; }
 ${NOW} [data-testid="progress-bar"] { box-sizing: border-box; height: 12px !important; border: 1px solid var(--tui-line); }
-${NOW} [data-testid="progress-bar-background"] { left: 2px !important; right: 2px !important; top: 1px !important; width: auto !important; }
+${NOW} [data-testid="progress-bar-background"] { left: 2px !important; right: 2px !important; top: 2px !important; width: auto !important; transform: none !important; } /* Spotify centres it with translateY(-50%), which lifts it onto the top cap */
 ${NOW} [data-testid="volume-bar"] > div:not(:first-child) { width: 96px !important; flex: none; }
 [data-testid="progress-bar-background"], [data-testid="volume-bar"] [class*="background"] {
   height: 8px !important; background: transparent !important;
@@ -460,7 +608,8 @@ ${dissolveCss}`;
   // ---------- gradients → dither: find them by computed style (Spotify's class names are hashed) ----------
   let seen = new WeakSet();
   const COLOR = /rgba?\([^)]*\)/g;
-  const rgba = (c) => { const p = (c.match(/rgba?\(([^)]*)\)/)?.[1] ?? "").split(/[\s,/]+/).filter(Boolean).map(Number); return [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0, p.length > 3 ? p[3] : 1]; };
+  const rgba = (c) => { if (Array.isArray(c)) return c.length > 3 ? c : [...c, 1]; // (curBg holds strings and, for a header fill, [r,g,b,a])
+    const p = (c.match(/rgba?\(([^)]*)\)/)?.[1] ?? "").split(/[\s,/]+/).filter(Boolean).map(Number); return [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0, p.length > 3 ? p[3] : 1]; };
   const over = (t, b) => { // t composited over b, both [r,g,b,a]
     const a = t[3] + b[3] * (1 - t[3]);
     if (a < 1e-3) return [0, 0, 0, 0];
@@ -641,6 +790,7 @@ ${dissolveCss}`;
   const tag = (el, a, on_) => { if (on_) { if (!el.hasAttribute(a)) { el.setAttribute(a, ""); tagged.add(el); } } else if (el.hasAttribute(a)) el.removeAttribute(a); };
   function tagStructure() {
     const g = grid();
+    if (g) for (const e of g.children) if (!e.dataset.tuiArea) { e.dataset.tuiArea = getComputedStyle(e).gridArea; tagged.add(e); }
     if (g?.parentElement?.classList.contains("Root")) tag(g, "data-tui-grid", true);
     for (const h of document.querySelectorAll('[role="columnheader"]')) { const p = h.closest('[role="row"]')?.parentElement; if (p?.getAttribute("role") === "presentation") tag(p, "data-tui-thead", true); }
     for (const t of document.querySelectorAll(".main-entityHeader-headerText")) for (const c of t.children) tag(c, "data-tui-sub", !c.querySelector("h1"));
@@ -877,9 +1027,13 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   const grid = () => document.querySelector("#global-nav-bar")?.parentElement;
   const pane = document.createElement("div");
   pane.id = ID;
-  pane.innerHTML = `<div class="grip" title="drag to resize"></div><div class="msg">connecting to <b>audio-hud</b>…</div>`;
+  pane.innerHTML = `<div class="msg">connecting to <b>audio-hud</b>…</div>`;
   const msg = pane.querySelector(".msg");
   let frame = null, shown = localStorage.getItem(`${ID}:shown`) !== "0";
+  // no server, no pane: it stays out of the layout (hidden, pruned) until a probe finds the server again
+  let offline = true;
+  pane.classList.add("offline");
+  const setOffline = (v) => { if (offline === v) return; offline = v; pane.classList.toggle("offline", v); try { applyLayout(); } catch { /* before the layout exists */ } };
 
   // the iframe is the HUD itself (its own origin, worker and SSE); it only exists while the pane is shown,
   // so hiding it stops the capture and the DSP. Reachability first, so a dead server gets a hint, not an error page.
@@ -897,10 +1051,21 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
         pane.appendChild(frame);
         msg.hidden = true;
       }
+      setOffline(false);
     } catch {
-      msg.hidden = false;
-      msg.innerHTML = `<b>audio-hud</b> is not running on ${new URL(HUD_URL).host}\nstart it with  <b>audio-hud serve</b>  (retrying)`;
+      if (frame) { frame.remove(); frame = null; }
+      setOffline(true);
     } finally { probing = false; }
+  }
+  // while it shows, the server is checked now and then: if it goes away the pane goes with it
+  let aliveAt = 0;
+  async function alive() {
+    if (!frame || probing || performance.now() - aliveAt < 5000) return;
+    aliveAt = performance.now();
+    probing = true;
+    try { await fetch(new URL("/theme", HUD_URL), { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(3000) }); }
+    catch { if (frame) { frame.remove(); frame = null; } setOffline(true); }
+    finally { probing = false; }
   }
   function show(v) {
     const changed = v !== shown;
@@ -909,33 +1074,15 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
     if (button) button.active = v;
     if (v) {
       pane.classList.remove("collapsed");
+      applyLayout();
       if (changed) dissolve(pane, "in");
       void connect();
     } else if (changed) {
       // dissolve out first; the collapse (and the iframe, which stops the capture) waits for it
-      dissolve(pane, "out", { after: () => { if (shown) return; pane.classList.add("collapsed"); if (frame) { frame.remove(); frame = null; } } });
+      dissolve(pane, "out", { after: () => { if (shown) return; pane.classList.add("collapsed"); applyLayout(); if (frame) { frame.remove(); frame = null; } } });
     }
   }
   pane.classList.toggle("collapsed", !shown);
-
-  // drag the top border to resize
-  const grip = pane.querySelector(".grip");
-  on(grip, "pointerdown", (e) => {
-    grip.setPointerCapture(e.pointerId);
-    const y0 = e.clientY, h0 = pane.getBoundingClientRect().height;
-    if (frame) frame.style.pointerEvents = "none";
-    const move = (ev) => {
-      const h = Math.max(90, Math.min(innerHeight * 0.6, h0 - (ev.clientY - y0)));
-      document.documentElement.style.setProperty("--tui-hud-h", `${Math.round(h)}px`);
-    };
-    const up = () => {
-      grip.removeEventListener("pointermove", move);
-      if (frame) frame.style.pointerEvents = "";
-      localStorage.setItem(`${ID}:h`, String(Math.round(pane.getBoundingClientRect().height)));
-    };
-    grip.addEventListener("pointermove", move);
-    grip.addEventListener("pointerup", up, { once: true });
-  });
 
   // ---------- toggle: a player-bar button and Ctrl+Alt+H ----------
   const ICON = `<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M1 13h2V7H1zm3 0h2V3H4zm3 0h2V9H7zm3 0h2V5h-2zm3 0h2v-3h-2z"/></svg>`;
@@ -973,18 +1120,49 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
     { el: () => document.querySelector(".Root__right-sidebar-peek")?.parentElement, n: 3,
       title: () => (document.querySelector('aside[aria-label]:not([aria-label="Now playing bar"])')?.getAttribute("aria-label") ?? "now playing").replace(/ view$/i, "").toLowerCase(),
       foot: () => { const d = Spicetify.Player.getDuration(); return d > 0 ? `${mmss(Spicetify.Player.getProgress())}/${mmss(d)}` : ""; } },
-    { el: () => pane, n: 4, top: true, title: () => "audio-hud", foot: () => "drag ═ resize · ^⌥H hide" },
+    { el: () => pane, n: 4, top: true, title: () => "audio-hud", foot: () => "^⌥H hide" },
     { el: () => document.querySelector('[data-testid="now-playing-bar"]')?.closest(".Root > div > div") ?? document.querySelector('[data-testid="now-playing-bar"]')?.parentElement, n: 5, top: true, title: () => "player",
       foot: () => {
         const rep = ["off", "ctx", "one"][Spicetify.Player.getRepeat()] ?? "off";
         return `vol ${Math.round((Spicetify.Player.getVolume() ?? 0) * 100)} · shuf ${Spicetify.Player.getShuffle() ? "on" : "off"} · rep ${rep}`;
       } },
   ];
+  // the takeovers get a pane's frame too, numbered [2] (the cell they take), while they show something
+  const takeover = (test) => () => {
+    const g = grid();
+    if (!g) return null;
+    for (const e of g.children) {
+      if (!test(e) || !e.childElementCount) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width > 100 && r.height > 100 && getComputedStyle(e).visibility !== "hidden") return e;
+    }
+    return null;
+  };
+  const npvTitle = () => `now playing <b>${escapeHtml((document.querySelector('[data-testid="now-playing-widget-v2"] a[href^="/album/"]')?.textContent ?? "").trim().toLowerCase())}</b>`;
+  // the expanded now-playing view: up by Spotify's own state on <html> (enter: pre → during → post; exit: pre →
+  // during → post, ~1 s each by its timers). Up from "during enter" (its content is in by then) until "pre exit",
+  // when it is hidden at once and the panes under it dissolve back.
+  const npvUpNow = () => { const h = document.documentElement; return h.hasAttribute("data-cinema-npv-duringenter") || h.hasAttribute("data-cinema-npv-postenter"); };
+  const npvTakeover = () => {
+    if (!npvUpNow()) return null;
+    const g = grid();
+    return g ? [...g.children].find((e) => e.getAttribute("data-tui-overlay") === "npv" || (!e.hasAttribute("data-tui-overlay") && /^left-sidebar \//.test(e.dataset.tuiArea ?? ""))) ?? null : null;
+  };
+  let npvWas = false, npvCovered = ["right"];
+  PANES.push(
+    { el: npvTakeover, n: 3, optional: true, title: npvTitle, foot: () => "⤡ to shrink" },
+    { el: takeover((e) => e.id === "lyrics-cinema"), n: 2, optional: true, title: () => "lyrics", foot: () => "" },
+  );
   const frames = new Map(); // pane def → {host, frame, t, f, tv, fv}
   function frameAll() {
+    if (!!npvTakeover() !== npvWas) layoutSoon();
     for (const d of PANES) {
       const host = d.el();
-      if (!host) continue;
+      if (!host) {
+        const old = frames.get(d);
+        if (d.optional && old) { old.frame.remove(); if (old.host.dataset.tuiPane === String(d.n)) delete old.host.dataset.tuiPane; frames.delete(d); }
+        continue;
+      }
       let fr = frames.get(d);
       if (!fr || fr.host !== host || !fr.frame.isConnected) {
         fr?.frame.remove();
@@ -1064,14 +1242,14 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
     const content = document.querySelector('#main-view [data-testid="topbar-content"]');
     if (el !== barEl || content !== barContent) {
       barMo.disconnect();
-      barMo.observe(el, { attributes: true, attributeFilter: ["style"] });
+      barMo.observe(el, { attributes: true, attributeFilter: ["style", "class"] }); // (React rewrites className on re-render, dropping .tui-solid)
       if (content) barMo.observe(content, { attributes: true, attributeFilter: ["class"] });
       barEl = el; barContent = content; barKey = ""; barShowing = null; // a new page's bar just is, it doesn't dissolve
     }
     const showing = content ? spotifyShows(content) : Number(el.style.opacity || 0) >= 0.5;
     const barCol = col ?? cssColor(over(BAR_SHADE, rgba(getComputedStyle(mv).backgroundColor)));
     const key = `${barCol}|${showing}`;
-    if (key === barKey) return;
+    if (key === barKey && el.classList.contains("tui-solid") === showing) return;
     if (runaway("barFlip", 40)) return; // the bar changing state 40 times a second is a loop, whatever causes it
     barKey = key;
     if (el.style.getPropertyValue("--tui-bar-c") !== barCol) el.style.setProperty("--tui-bar-c", barCol);
@@ -1087,7 +1265,598 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   // ---------- keep it docked (React may rebuild the root) ----------
   const dock = () => { const g = grid(); if (g && pane.parentElement !== g) g.appendChild(pane); if (g?.parentElement?.classList.contains("Root")) tag(g, "data-tui-grid", true); };
   dock();
+  // ---------- layout: the five panes in any arrangement ----------
+  // A tmux-style split tree: a leaf is a pane, a node splits its box in two, side by side ("h") or stacked ("v").
+  // The tree is compiled to Spotify's own root grid (grid-template-areas over its existing area names), so no React
+  // node is ever moved: only the template changes. Panes that are not there (the HUD while hidden) are pruned first.
+  //   drag a pane's [n] title onto another pane: its edge docks beside it, its middle swaps the two;
+  //   onto the window's own edge (the outer 24px) it docks along that whole side
+  //   Ctrl+Alt+arrow       swap the active pane with its neighbour that way
+  //   Ctrl+Alt+Shift+arrow move the active pane to that side of the window
+  //   Ctrl+Alt+0           back to the default layout
+  const AREA = { lib: "left-sidebar", main: "main-view", right: "right-sidebar", hud: "tui-hud", player: "now-playing-bar" };
+  const LEAVES = Object.keys(AREA);
+  const NUM = { lib: 1, main: 2, right: 3, hud: 4, player: 5 };
+  const DEFAULT_LAYOUT = { d: "v", a: { d: "h", a: "lib", b: { d: "h", a: "main", b: "right" } }, b: { d: "v", a: "hud", b: "player" } };
+  const isLeaf = (n) => typeof n === "string";
+  const hudUp = () => !pane.classList.contains("collapsed") && !pane.classList.contains("offline");
+  const leavesOf = (n) => isLeaf(n) ? [n] : [...leavesOf(n.a), ...leavesOf(n.b)];
+  const wellFormed = (n) => isLeaf(n) ? LEAVES.includes(n) : !!n && (n.d === "h" || n.d === "v") && wellFormed(n.a) && wellFormed(n.b);
+  const validLayout = (n) => { try { const l = leavesOf(n); return wellFormed(n) && l.length === LEAVES.length && LEAVES.every((k) => l.includes(k)); } catch { return false; } };
+  const prune = (n, keep) => {
+    if (isLeaf(n)) return keep(n) ? n : null;
+    const a = prune(n.a, keep), b = prune(n.b, keep);
+    return a && b ? { d: n.d, a, b } : a ?? b;
+  };
+  const mapLeaves = (n, f) => isLeaf(n) ? f(n) : { d: n.d, a: mapLeaves(n.a, f), b: mapLeaves(n.b, f) };
+  // put `id` beside `target` (a leaf, or the whole tree when target is null) on side `edge`
+  const besides = (node, id, edge) => edge === "l" ? { d: "h", a: id, b: node } : edge === "r" ? { d: "h", a: node, b: id }
+    : edge === "t" ? { d: "v", a: id, b: node } : { d: "v", a: node, b: id };
+  function moved(tree, id, target, edge) {
+    if (edge === "swap") return mapLeaves(tree, (k) => k === id ? target : k === target ? id : k);
+    const rest = prune(tree, (k) => k !== id);
+    if (!rest) return tree;
+    return target == null ? besides(rest, id, edge) : mapLeaves(rest, (k) => k === target ? besides(k, id, edge) : k);
+  }
+  let layout = (() => { try { const l = JSON.parse(localStorage.getItem(`${ID}:layout`) ?? "null"); return validLayout(l) ? l : DEFAULT_LAYOUT; } catch { return DEFAULT_LAYOUT; } })();
+  const isDefault = () => JSON.stringify(layout) === JSON.stringify(DEFAULT_LAYOUT);
+  function setLayout(next) {
+    if (!validLayout(next)) return;
+    layout = next;
+    if (isDefault()) localStorage.removeItem(`${ID}:layout`); else localStorage.setItem(`${ID}:layout`, JSON.stringify(next));
+    applyLayout();
+  }
+
+  // the grid children that carry each area (found by their own grid-area, so a pane whose content is gone still has its cell)
+  const hostCache = new Map();
+  const hostOf = (k) => {
+    const g = grid(), c = hostCache.get(k);
+    if (c?.isConnected && c.parentElement === g) return c;
+    hostCache.delete(k);
+    if (!g) return null;
+    const byId = { hud: pane, lib: document.getElementById("Desktop_LeftSidebar_Id"), main: document.getElementById("main-view") }[k];
+    const h = byId ? (byId.parentElement === g ? byId : null) : [...g.children].find((e) => getComputedStyle(e).gridArea === AREA[k]) ?? null;
+    if (h) hostCache.set(k, h);
+    return h;
+  };
+  // Spotify's overlays (toasts, drop targets, lyrics cinema) are placed by the area names' lines; with the panes moved
+  // those lines are elsewhere, so they are pinned to the content region instead. Tagged once, from their own value.
+  const overlays = new Set();
+  function tagOverlays(g) {
+    for (const e of g.children) {
+      if (e.hasAttribute("data-tui-overlay") || e.hasAttribute("data-tui-pane") || LEAVES.some((k) => hostCache.get(k) === e) || e === pane || e.id === "global-nav-bar"
+        || e.id === "Desktop_LeftSidebar_Id" || e.id === "main-view" || Object.values(AREA).includes(getComputedStyle(e).gridArea)) continue;
+      const a = getComputedStyle(e).gridArea;
+      if (!/left-sidebar|main-view|right-sidebar|now-playing-bar/.test(a)) continue;
+      // Spotify's takeovers (the expanded now-playing view spans left-sidebar..right-sidebar; the lyrics cinema) take
+      // [2]'s cell, like a page; the rest (toasts, drop targets) keep to the whole content region
+      e.setAttribute("data-tui-overlay", e.id === "lyrics-cinema" ? "main" : /^left-sidebar \//.test(a) ? "npv" : "all");
+      overlays.add(e);
+    }
+  }
+  // each pane's size along each axis: "fr" takes what is left, "auto" is the pane's own (sidebar width, HUD height ...)
+  const W = (k, o) => k === "main" ? "fr" : k === "lib" || k === "right" ? "auto" : o === "col" ? "auto" : "fr";
+  const H = (k, o) => k === "hud" || k === "player" ? (o === "col" ? "fr" : "auto") : "fr";
+  const layStyle = document.createElement("style");
+  layStyle.id = `${ID}-layout`;
+  document.head.appendChild(layStyle);
+  let layKey = "", lastGrid = null, layRaf = 0;
+  const layoutSoon = () => { if (!layRaf) layRaf = nextFrame("layout", () => { layRaf = 0; applyLayout(); }); };
+  // Spotify marks each step of its takeovers on <html> (data-cinema-npv-preenter … -postenter … -duringexit):
+  // the layout follows them at once (the view gets its cell, the panes under it go or come back)
+  const cinemaMo = new MutationObserver(guard("cinemaMo", (ms) => { if (ms.some((m) => /cinema|transition/.test(m.attributeName))) layoutSoon(); }));
+  cinemaMo.observe(document.documentElement, { attributes: true });
+  const oriented = new Set();
+  const sizes = (() => { try { const v = JSON.parse(localStorage.getItem(`${ID}:sizes`) ?? "null"); return { w: { ...(v?.w ?? {}) }, h: { ...(v?.h ?? {}) } }; } catch { return { w: {}, h: {} }; } })();
+  const saveSizes = () => { if (Object.keys(sizes.w).length || Object.keys(sizes.h).length) localStorage.setItem(`${ID}:sizes`, JSON.stringify(sizes)); else localStorage.removeItem(`${ID}:sizes`); };
+  function applyLayout() {
+    const g = grid();
+    if (!g || !g.hasAttribute("data-tui-grid")) return;
+    const keep = (k) => k === "hud" ? pane.parentElement === g && hudUp() : !!hostOf(k);
+    const tree = prune(layout, keep);
+    if (!tree) return;
+    // boxes on a lattice of halvings: cuts that coincide become one grid line
+    const box = {};
+    (function lay(n, x0, y0, x1, y1, o) {
+      if (isLeaf(n)) { box[n] = { x0, y0, x1, y1, o }; return; }
+      if (n.d === "h") { const m = (x0 + x1) / 2; lay(n.a, x0, y0, m, y1, "col"); lay(n.b, m, y0, x1, y1, "col"); }
+      else { const m = (y0 + y1) / 2; lay(n.a, x0, y0, x1, m, "row"); lay(n.b, x0, m, x1, y1, "row"); }
+    })(tree, 0, 0, 1, 1, "row");
+    const ks = Object.keys(box);
+    const cuts = (lo, hi) => [...new Set(ks.flatMap((k) => [box[k][lo], box[k][hi]]))].sort((a, b) => a - b);
+    const xs = cuts("x0", "x1"), ys = cuts("y0", "y1");
+    // a track is "1fr" when a pane spanning exactly it wants the rest, else "auto" (the pane's own size); its owner
+    // (the first pane spanning exactly it) is what a drag on its border resizes, and a size dragged into it is kept
+    const track = (cs, i, lo, hi, size, axis) => {
+      const own = ks.filter((k) => box[k][lo] === cs[i] && box[k][hi] === cs[i + 1]).sort((a, b) => LEAVES.indexOf(a) - LEAVES.indexOf(b));
+      const kind = !own.length || own.map((k) => size(k, box[k].o)).includes("fr") ? "fr" : "auto";
+      const owner = own[0] ?? null, px = owner ? sizes[axis][`${owner}:${box[owner].o}`] : 0;
+      return { kind, owner, css: px > 0 ? `${Math.round(px)}px` : kind === "fr" ? "minmax(0, 1fr)" : "auto" };
+    };
+    const colT = xs.slice(0, -1).map((_, i) => track(xs, i, "x0", "x1", W, "w"));
+    const rowT = ys.slice(0, -1).map((_, i) => track(ys, i, "y0", "y1", H, "h"));
+    // an axis with no track that takes the rest would hand the spare room to Spotify's banner / nav rows (they have
+    // no size of their own): one track takes it, the HUD's if it owns one, else the last that sizes to its content
+    for (const T of [colT, rowT]) {
+      if (T.some((t) => t.css.includes("fr"))) continue;
+      const free = T.filter((t) => t.css === "auto");
+      const t = free.find((t) => t.owner === "hud") ?? free.at(-1);
+      if (t) { t.kind = "fr"; t.css = "minmax(0, 1fr)"; t.filled = true; }
+    }
+    // the HUD fills a row it was handed that way (its own height is then a minimum, not its size)
+    const hudFill = rowT.some((t) => t.filled && t.owner === "hud");
+    if (pane.hasAttribute("data-tui-fill") !== hudFill) pane.toggleAttribute("data-tui-fill", hudFill);
+    const cols = colT.map((t) => t.css), rows = rowT.map((t) => t.css);
+    const cell = (x, y) => ks.find((k) => box[k].x0 <= x && x < box[k].x1 && box[k].y0 <= y && y < box[k].y1);
+    const cellAt = (i, j) => cell((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2);
+    lastGrid = { box, colT, rowT, cellAt };
+    const n = cols.length;
+    const lines = [`"${Array(n).fill("top-banner").join(" ")}"`, `"${Array(n).fill("global-nav").join(" ")}"`,
+      ...rows.map((r, j) => `"${cols.map((_, i) => AREA[cellAt(i, j)]).join(" ")}" ${r}`)];
+    const def = isDefault();
+    if (!def) tagOverlays(g);
+    // Spotify's takeovers, placed from the layout (not from its area names): a box → grid lines (rows after the
+    // banner and nav). The expanded now-playing view is [3] grown: [3]'s cell joined with [2]'s when the two make a
+    // rectangle nothing else cuts into (as in Spotify's own layout), else [3]'s cell alone; the panes it covers are
+    // hidden while it is up. The lyrics screen is a page: [2]'s cell.
+    const gridArea = (b) => `${ys.indexOf(b.y0) + 3} / ${xs.indexOf(b.x0) + 1} / ${ys.indexOf(b.y1) + 3} / ${xs.indexOf(b.x1) + 1}`;
+    // [3] grown to the biggest rectangle of whole panes that holds it and leaves the player (the controls) out: in
+    // Spotify's own layout that is lib + main + [3], as Spotify does; elsewhere whatever the layout gives
+    let npvBox = box.right, npvCovers = ["right"];
+    if (box.right) {
+      const others = ks.filter((k) => k !== "right" && k !== "player");
+      let best = 0;
+      for (let m = 0; m < 1 << others.length; m++) {
+        const set = ["right", ...others.filter((_, i) => m >> i & 1)];
+        const u = { x0: Math.min(...set.map((k) => box[k].x0)), y0: Math.min(...set.map((k) => box[k].y0)), x1: Math.max(...set.map((k) => box[k].x1)), y1: Math.max(...set.map((k) => box[k].y1)) };
+        const area = (u.x1 - u.x0) * (u.y1 - u.y0);
+        const filled = Math.abs(set.reduce((a, k) => a + (box[k].x1 - box[k].x0) * (box[k].y1 - box[k].y0), 0) - area) < 1e-9;
+        const cut = ks.some((k) => !set.includes(k) && box[k].x0 < u.x1 && u.x0 < box[k].x1 && box[k].y0 < u.y1 && u.y0 < box[k].y1);
+        if (filled && !cut && area > best + 1e-9) { best = area; npvBox = u; npvCovers = set; }
+      }
+    }
+    const npvEl = npvTakeover(), npvUp = !def && !!npvEl;
+    if (!!npvEl !== npvWas) { // it came or went: dissolve it in, or what it uncovers; and give it its frame
+      npvWas = !!npvEl;
+      if (npvEl) dissolve(npvEl, "in");
+      else for (const k of npvCovered) { const h = hostOf(k); if (h) dissolve(h, "in"); }
+      footSoon();
+    }
+    for (const k of LEAVES) { const h = hostOf(k), on = npvUp && npvCovers.includes(k); if (h && h.hasAttribute("data-tui-gone") !== on) h.toggleAttribute("data-tui-gone", on); }
+    npvCovered = npvCovers;
+    const css = `.Root > div[data-tui-grid] { grid-template: ${lines.join("\n    ")} / ${cols.join(" ")} !important; }\n` +
+      (def ? "" : `[data-tui-overlay="all"] { grid-area: 3 / 1 / -1 / -1 !important; }\n` +
+        (box.main ? `[data-tui-overlay="main"] { grid-area: ${gridArea(box.main)} !important; }\n` : "") +
+        (npvBox ? `[data-tui-overlay="npv"] { grid-area: ${gridArea(npvBox)} !important; }\n` : "") +
+        `#Desktop_LeftSidebar_Id { grid-area: left-sidebar !important; transform: none !important; }\n[data-tui-gone] { visibility: hidden !important; pointer-events: none !important; }\n[data-tui-gone] * { visibility: hidden !important; }\n` +
+        // Spotify hides main and slides the sidebars away while its view is expanded, as the view covers them
+        // there; here it covers only the panes it is placed over (data-tui-gone), the rest stay where they are
+        `html[data-cinema-npv-postenter] #main-view:not([data-tui-gone]) { display: flex !important; }\n` +
+        `#main-view, #Desktop_LeftSidebar_Id, [data-tui-pane="3"] { transform: none !important; }\n` +
+        `html:is([data-cinema-npv-preexit], [data-cinema-npv-duringexit]) [data-tui-overlay="npv"] { visibility: hidden !important; }\n` +
+        // the expanded view is a pane here, not a full window: it keeps to its cell (Spotify pulls it up under the nav
+        // and makes it taller) and the nav and player bar stay (Spotify fades them out while the mouse rests)
+        // no slide: Spotify moves it in and out; here it appears at once and dissolves (see frameAll)
+        `:is([data-tui-overlay="main"], [data-tui-overlay="npv"]) { margin: 0 !important; height: auto !important; align-self: stretch !important; min-height: 0 !important; contain: size; overflow: clip !important;` +
+        ` transform: none !important; translate: none !important; transition: none !important; }\n` +
+        `[data-tui-grid]:has(> [data-tui-overlay][data-tui-pane]) > :is(#global-nav-bar, [data-tui-pane]:not([data-tui-gone])),\n` +
+        `[data-tui-grid]:has(> [data-tui-overlay][data-tui-pane]) :is([data-testid="now-playing-bar"], [data-tui-overlay][data-tui-pane] > :first-child) { opacity: 1 !important; visibility: visible !important; }\n`);
+    const attrs = ks.map((k) => [k, box[k].o]);
+    const lib = hostOf("lib");
+    if (lib) { // the collapsed (covers-only) library turns into a sideways shelf when it lies in a row
+      const mini = (parseFloat(lib.style.getPropertyValue("--left-sidebar-width")) || 999) < 120;
+      if (lib.hasAttribute("data-tui-mini") !== mini) lib.toggleAttribute("data-tui-mini", mini);
+      oriented.add(lib);
+    }
+    vmPlace(); coverSync();
+    const key = css + JSON.stringify(attrs);
+    handlesSoon();
+    if (key === layKey) return;
+    if (runaway("layout", 150)) return; // (a drag recompiles once a frame: well under this)
+    layKey = key;
+    layStyle.textContent = css;
+    for (const [k, o] of attrs) {
+      const h = hostOf(k);
+      if (!h) continue;
+      handleRo.observe(h);
+      if (h.dataset.tuiOrient !== o) h.dataset.tuiOrient = o;
+      oriented.add(h);
+    }
+  }
+
+  // ---- resize: every border between two panes is a handle ----
+  // A handle is a run of grid gap that separates two different panes (a pane spanning across a line has none there).
+  // Dragging it resizes the side that has a size of its own (a sidebar, the HUD, the player) and leaves the side that
+  // takes what is left; when both or neither do, the first one. What a size is depends on the pane:
+  //   a sidebar's width as a column: Spotify's own resizer input (its state: collapsing the library still works)
+  //   the HUD / the player: their CSS sizes (--tui-hud-w / -h, --tui-player-w), kept as before
+  //   anything else: that grid track pinned in px (tui-hud:sizes); double-click a handle to let it go again
+  const handleBox = document.createElement("div");
+  handleBox.className = "tui-handles";
+  document.body.appendChild(handleBox);
+  let handleKey = "", handleRaf = 0;
+  const handlesSoon = () => { if (!handleRaf) handleRaf = nextFrame("handles", () => { handleRaf = 0; placeHandles(); }); };
+  const px = (list) => list.split(" ").map(parseFloat);
+  function gridGeom() {
+    const g = grid();
+    if (!g || !lastGrid) return null;
+    const cs = getComputedStyle(g), R = g.getBoundingClientRect();
+    const cw = px(cs.gridTemplateColumns), rw = px(cs.gridTemplateRows), gx = parseFloat(cs.columnGap) || 0, gy = parseFloat(cs.rowGap) || 0;
+    if (cw.length !== lastGrid.colT.length || rw.length !== lastGrid.rowT.length + 2) return null; // not this template (yet)
+    const starts = (ws, o, gap) => { const out = []; let p = o; for (const w of ws) { out.push(p); p += w + gap; } return out; };
+    const x0 = R.left + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), y0 = R.top + parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth);
+    return { cw, rw: rw.slice(2), cx: starts(cw, x0, gx), ry: starts(rw, y0, gy).slice(2), gx, gy };
+  }
+  // the shelf's scale, and covers sharp at that scale: images with a srcset get a `sizes` for the size they are shown
+  // at; a lone 64 px album thumbnail is swapped for its 640 px file (keyed on the src, as rows are recycled on scroll)
+  function shelfSync() {
+    libBarSync();
+    const lib = hostOf("lib"), c = lib?.querySelector(".YourLibraryX > :nth-child(2)");
+    if (!c) return;
+    const mini = lib.hasAttribute("data-tui-mini");
+    const k = lib.dataset.tuiOrient === "row" ? (mini ? Math.max(1, c.clientHeight / 72) : Math.max(1.7, c.clientHeight / 90)) : 0;
+    const v = k ? k.toFixed(3) : "";
+    if (c.style.getPropertyValue("--tui-shelf-k") !== v) { if (v) c.style.setProperty("--tui-shelf-k", v); else c.style.removeProperty("--tui-shelf-k"); }
+    if (!k) return;
+    shelfEl = c;
+    const want = `${Math.round(60 * k)}px`;
+    for (const img of c.querySelectorAll('[role="row"] img')) {
+      const src = img.getAttribute("src") ?? "";
+      if (img.dataset.tuiSrc === src && img.getAttribute("sizes") === want) continue;
+      const m = src.match(/image[:/](ab676[0-9a-f]{3}[0-9a-f]{8})([0-9a-f]{40})$/), big = m && BIG[m[1]], id = big && m[2];
+      if (id) img.setAttribute("srcset", `https://i.scdn.co/image/${big}${id} 640w`);
+      else if (img.dataset.tuiSrc !== undefined && img.dataset.tuiSrc !== src && img.dataset.tuiOwnSet) img.removeAttribute("srcset");
+      if (id) img.dataset.tuiOwnSet = "1"; else delete img.dataset.tuiOwnSet;
+      if (img.hasAttribute("srcset")) img.setAttribute("sizes", want);
+      img.dataset.tuiSrc = src;
+    }
+  }
+  let shelfEl = null;
+  // the expanded shelf's header bar: a filter field and a sort key, standing in for Spotify's (folded away in the
+  // shelf). The field writes into Spotify's own filter input (native setter + input event, so React sees a user
+  // edit); the key shows Spotify's sort label and clicks Spotify's sort button, whose menu opens as usual.
+  const libBar = document.createElement("div");
+  libBar.className = "tui-libbar";
+  libBar.innerHTML = `<label><b>\u{F0349}</b><input type="text" placeholder="filter" spellcheck="false" aria-label="Filter your library"></label><button type="button" title="sort"><span></span><b>\u{2261}</b></button>`;
+  const libIn = libBar.querySelector("input"), libSort = libBar.querySelector("button"), libSortLabel = libSort.querySelector("span");
+  const realLib = () => {
+    const lib = hostOf("lib");
+    return { input: lib?.querySelector('input[aria-label^="Type to filter"]'), sort: lib?.querySelector('button[aria-label$=" view"]') };
+  };
+  on(libIn, "input", () => {
+    const { input } = realLib();
+    if (!input) return;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, libIn.value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  on(libIn, "keydown", (e) => { if (e.key === "Escape" && libIn.value) { e.stopPropagation(); libIn.value = ""; libIn.dispatchEvent(new Event("input")); } });
+  on(libSort, "click", (e) => { e.stopPropagation(); realLib().sort?.click(); });
+  function libBarSync() {
+    const lib = hostOf("lib"), col = lib?.querySelector(".YourLibraryX > :first-child");
+    const want = lib?.dataset.tuiOrient === "row" && !lib.hasAttribute("data-tui-mini") && col;
+    if (!want) {
+      if (libBar.isConnected) libBar.remove();
+      if (lib?.dataset.tuiOrient === "row") lib.querySelector('button[aria-label="Minimize Your Library"]')?.click();
+      return;
+    }
+    if (libBar.parentElement !== col) col.appendChild(libBar);
+    const { input, sort } = realLib();
+    setText(libSortLabel, (sort?.getAttribute("aria-label") ?? "").split(",")[0].trim() || "sort");
+    // Spotify's full-library mode (⤢) takes the window: it cannot lie in a strip, so a row goes back to the sidebar size
+    lib.querySelector('button[aria-label="Minimize Your Library"]')?.click();
+    if (input && document.activeElement !== libIn && libIn.value !== input.value) libIn.value = input.value;
+  }
+  // Spotify image ids are a 16-hex size prefix + the picture: small thumbnail prefixes → the 640 px ones
+  const BIG = { ab67616d000011eb: "ab67616d0000b273", ab67616d00004851: "ab67616d0000b273", ab67616d00001e02: "ab67616d0000b273",
+    ab67706f00009e8c: "ab67706f00000003", ab67706f00000002: "ab67706f00000003", ab6761610000101f: "ab6761610000e5eb", ab676161000051f4: "ab6761610000e5eb" };
+  on(document, "scroll", (e) => { if (shelfEl && e.target instanceof Element && shelfEl.contains(e.target)) handlesSoon(); }, true);
+  function placeHandles() {
+    shelfSync();
+    const G = gridGeom();
+    if (!G) { if (handleKey) { handleKey = ""; handleBox.replaceChildren(); } return; }
+    const { cellAt } = lastGrid, segs = [];
+    const labels = [...document.querySelectorAll(".tui-frame > span")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => [r.left, r.right, r.top, r.bottom]);
+    // vertical lines (between columns i and i+1), split into runs of rows where the two sides differ
+    for (let i = 0; i + 1 < G.cw.length; i++) {
+      for (let j = 0; j < G.rw.length;) {
+        if (cellAt(i, j) === cellAt(i + 1, j)) { j++; continue; }
+        let e = j;
+        while (e + 1 < G.rw.length && cellAt(i, e + 1) !== cellAt(i + 1, e + 1)) e++;
+        segs.push(["x", i, G.cx[i] + G.cw[i], G.ry[j], G.gx, G.ry[e] + G.rw[e] - G.ry[j]]);
+        j = e + 1;
+      }
+    }
+    for (let j = 0; j + 1 < G.rw.length; j++) {
+      for (let i = 0; i < G.cw.length;) {
+        if (cellAt(i, j) === cellAt(i, j + 1)) { i++; continue; }
+        let e = i;
+        while (e + 1 < G.cw.length && cellAt(e + 1, j) !== cellAt(e + 1, j + 1)) e++;
+        // the labels drawn on a border ([n] title, status) sit in this gap: the handle runs around them, so they stay grabbable
+        const top = G.ry[j] + G.rw[j], right = G.cx[e] + G.cw[e];
+        let x = G.cx[i];
+        for (const [l, r] of labels.filter(([, , t, b]) => t < top + G.gy && b > top).map(([l, r]) => [l - 4, r + 4]).sort((p, q) => p[0] - q[0])) {
+          if (r <= x || l >= right) continue;
+          if (l > x) segs.push(["y", j, x, top, l - x, G.gy]);
+          x = Math.max(x, r);
+        }
+        if (right > x) segs.push(["y", j, x, top, right - x, G.gy]);
+        i = e + 1;
+      }
+    }
+    const key = JSON.stringify(segs.map((s) => s.map((v) => typeof v === "number" ? Math.round(v) : v)));
+    if (key === handleKey) return;
+    handleKey = key;
+    // same handles, new places: move them (a rebuild mid-drag would drop the pointer capture)
+    const kids = handleBox.children;
+    if (kids.length === segs.length && segs.every(([ax, i], n) => kids[n].dataset.ax === ax && kids[n].dataset.i === String(i))) {
+      segs.forEach(([, , l, t, w, h], n) => Object.assign(kids[n].style, { left: `${l}px`, top: `${t}px`, width: `${w}px`, height: `${h}px` }));
+      return;
+    }
+    if (handleBox.querySelector(".on")) { handleKey = ""; return; } // mid-drag: rebuild once it ends
+    handleBox.replaceChildren(...segs.map(([ax, i, l, t, w, h]) => {
+      const e = document.createElement("div");
+      e.className = `tui-handle ${ax}`;
+      e.dataset.ax = ax; e.dataset.i = String(i);
+      e.title = "drag to resize · double-click to reset";
+      Object.assign(e.style, { left: `${l}px`, top: `${t}px`, width: `${w}px`, height: `${h}px` });
+      return e;
+    }));
+  }
+  // what dragging line `i` on axis `ax` resizes: { t (track index), sign, get(), set(px), save(), reset() } or null
+  function resizeTarget(ax, i) {
+    const T = ax === "x" ? lastGrid.colT : lastGrid.rowT, cands = [i, i + 1];
+    if (T[i].kind === "fr" && T[i + 1].kind === "auto") cands.reverse();
+    // two own-sized sides (main | right | HUD): the left one already has a border against the flexible pane, so this
+    // border is the only way to size the right one
+    else if (T[i].kind === "auto" && T[i + 1].kind === "auto" && T[i - 1]?.kind === "fr") cands.reverse();
+    for (const t of cands) {
+      const k = T[t].owner;
+      if (!k) continue;
+      const o = lastGrid.box[k].o, sign = t === i ? 1 : -1;
+      const cssVar = (name, store) => ({ t, sign, set: (v) => document.documentElement.style.setProperty(name, `${Math.round(v)}px`),
+        save: (v) => localStorage.setItem(store, String(Math.round(v))), reset: () => { document.documentElement.style.removeProperty(name); localStorage.removeItem(store); } });
+      if (ax === "x" && (k === "lib" || k === "right") && o === "col") {
+        const input = hostOf(k)?.querySelector(".LayoutResizer__input");
+        if (!input) continue;
+        const set = (v) => {
+          const c = Math.max(Number(input.min) || 0, Math.min(Number(input.max) || 1e4, v));
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, String(Math.round(c)));
+          input.dispatchEvent(new Event("input", { bubbles: true })); input.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        return { t, sign, set, save: () => {}, reset: () => {} };
+      }
+      if (k === "hud" && ax === "x" && o === "col") return cssVar("--tui-hud-w", `${ID}:w`);
+      if (k === "hud" && ax === "y" && o === "row") return cssVar("--tui-hud-h", `${ID}:h`);
+      if (k === "player" && ax === "x" && o === "col") return cssVar("--tui-player-w", `${ID}:pw`);
+      if (k === "player" && ax === "y" && o === "row") continue; // the bar is as tall as its keys
+      const axis = ax === "x" ? "w" : "h", key = `${k}:${o}`;
+      // the last track that takes what is left is never pinned: the rest of the window would have nowhere to go
+      if (T[t].kind === "fr" && !sizes[axis][key] && T.filter((x, n) => n !== t && x.kind === "fr" && !(x.owner && sizes[axis][`${x.owner}:${lastGrid.box[x.owner].o}`])).length === 0) continue;
+      return { t, sign, set: (v) => { sizes[axis][key] = Math.round(v); layoutSoon(); }, save: saveSizes,
+        reset: () => { delete sizes[axis][key]; saveSizes(); applyLayout(); } };
+    }
+    return null;
+  }
+  on(handleBox, "pointerdown", (e) => {
+    const h = e.target.closest?.(".tui-handle");
+    if (!h || e.button !== 0) return;
+    const G = gridGeom(), ax = h.dataset.ax, i = Number(h.dataset.i);
+    const tgt = G && resizeTarget(ax, i);
+    if (!tgt) return;
+    e.preventDefault();
+    h.setPointerCapture(e.pointerId);
+    h.classList.add("on");
+    const ws = ax === "x" ? G.cw : G.rw, s0 = ws[tgt.t], room = ws[i] + ws[i + 1], p0 = ax === "x" ? e.clientX : e.clientY;
+    if (frame) frame.style.pointerEvents = "none";
+    let last = s0;
+    const move = (ev) => {
+      last = Math.max(48, Math.min(room - 48, s0 + tgt.sign * ((ax === "x" ? ev.clientX : ev.clientY) - p0)));
+      tgt.set(last);
+      handlesSoon();
+    };
+    const up = () => {
+      h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up);
+      h.classList.remove("on");
+      if (frame) frame.style.pointerEvents = "";
+      tgt.save(last);
+      handlesSoon();
+    };
+    h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+  });
+  on(handleBox, "dblclick", (e) => {
+    const h = e.target.closest?.(".tui-handle");
+    if (!h) return;
+    const ax = h.dataset.ax, i = Number(h.dataset.i), T = ax === "x" ? lastGrid.colT : lastGrid.rowT;
+    for (const t of [i, i + 1]) { // let go of whatever either side had pinned
+      const k = T[t].owner;
+      if (!k) continue;
+      const axis = ax === "x" ? "w" : "h", key = `${k}:${lastGrid.box[k].o}`;
+      if (sizes[axis][key]) { delete sizes[axis][key]; saveSizes(); }
+    }
+    applyLayout();
+  });
+  // anything that changes a pane's size (Spotify's own resizers, the window) moves the handles
+  const handleRo = new ResizeObserver(guard("handleRo", handlesSoon, 120));
+  on(window, "resize", handlesSoon);
+
+  // ---- [5] standing as a column: two vertical meters (ours: Spotify's bars only know horizontal), and the cover at full size ----
+  const vmeters = Object.fromEntries(["prog", "vol"].map((k) => {
+    const e = document.createElement("div");
+    e.className = `tui-vm ${k}`;
+    e.innerHTML = `<span class="a"></span><div class="m" title="${k === "prog" ? "seek" : "volume (wheel: ±5)"}"><i></i></div><span class="b"></span>`;
+    return [k, e];
+  }));
+  let vmHost = null, dragFrac = null;
+  function vmPlace() {
+    const h = hostOf("player");
+    if (h && (vmHost !== h || !vmeters.prog.isConnected)) { vmHost = h; h.append(vmeters.prog, vmeters.vol); }
+    vmSync();
+  }
+  const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+  const setF = (el, f) => { const v = Math.max(0, Math.min(1, f)).toFixed(4); if (el.style.getPropertyValue("--f") !== v) el.style.setProperty("--f", v); };
+  function vmSync() {
+    if (vmHost?.dataset.tuiOrient !== "col") return;
+    let d = 0, p = 0, v = 0;
+    try { d = Spicetify.Player.getDuration(); p = Spicetify.Player.getProgress(); v = Spicetify.Player.getVolume() ?? 0; } catch { return; }
+    const f = dragFrac ?? (d > 0 ? p / d : 0);
+    setF(vmeters.prog.querySelector("i"), f);
+    setText(vmeters.prog.querySelector(".a"), `[${mmss(dragFrac != null ? f * d : p)}]`);
+    setText(vmeters.prog.querySelector(".b"), `[${mmss(d)}]`);
+    setF(vmeters.vol.querySelector("i"), v);
+    setText(vmeters.vol.querySelector(".a"), "vol");
+    setText(vmeters.vol.querySelector(".b"), String(Math.round(v * 100)));
+  }
+  // the bar's cover is a 64 px thumbnail: big, it would blur, so the column shows the 640 px one (CSS content on the img)
+  function coverSync() {
+    const h = hostOf("player");
+    if (!h) return;
+    let u = "";
+    try { u = Spicetify.Player.data?.item?.metadata?.image_xlarge_url ?? ""; } catch { /* not loaded yet */ }
+    const id = u.match(/^spotify:image:([0-9a-f]+)$/)?.[1];
+    const v = id ? `url("https://i.scdn.co/image/${id}")` : "";
+    if (h.style.getPropertyValue("--tui-cover") !== v) { if (v) h.style.setProperty("--tui-cover", v); else h.style.removeProperty("--tui-cover"); }
+  }
+  for (const [k, el] of Object.entries(vmeters)) {
+    const m = el.querySelector(".m");
+    const frac = (e) => { const r = m.getBoundingClientRect(), f = (e.clientY - r.top) / r.height; return Math.max(0, Math.min(1, k === "vol" ? 1 - f : f)); };
+    // volume follows the pointer; a seek happens once, on release (the meter shows where it will land meanwhile)
+    const apply = (f, done) => {
+      try {
+        if (k === "vol") Spicetify.Player.setVolume(f);
+        else if (done) Spicetify.Player.seek(Math.round(f * Spicetify.Player.getDuration()));
+      } catch { /* player not ready */ }
+      if (k === "prog") dragFrac = done ? null : f;
+      vmSync();
+    };
+    on(m, "pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      m.setPointerCapture(e.pointerId);
+      apply(frac(e), false);
+      const mv = (ev) => apply(frac(ev), false);
+      const end = (ev, ok) => {
+        m.removeEventListener("pointermove", mv); m.removeEventListener("pointerup", up); m.removeEventListener("pointercancel", cancel);
+        if (ok) apply(frac(ev), true); else { dragFrac = null; vmSync(); }
+      };
+      const up = (ev) => end(ev, true), cancel = (ev) => end(ev, false);
+      m.addEventListener("pointermove", mv); m.addEventListener("pointerup", up); m.addEventListener("pointercancel", cancel);
+    });
+    if (k === "vol") on(m, "wheel", (e) => {
+      e.preventDefault();
+      try { Spicetify.Player.setVolume(Math.max(0, Math.min(1, (Spicetify.Player.getVolume() ?? 0) - Math.sign(e.deltaY) * 0.05))); } catch { /* not ready */ }
+      vmSync();
+    }, { passive: false });
+  }
+  const vmProgress = guard("vmProgress", () => vmSync(), 200);
+  const vmSong = guard("vmSong", () => { coverSync(); vmSync(); }, 50);
+  try { Spicetify.Player.addEventListener("onprogress", vmProgress); Spicetify.Player.addEventListener("songchange", vmSong); Spicetify.Player.addEventListener("onvolume", vmSong); } catch { /* old Spicetify: the tick still updates */ }
+
+  // ---- direct manipulation: drag a title ----
+  let active = "main"; // the pane the keys act on: the last one pointed at or focused
+  const leafOfEl = (el) => { const h = el?.closest?.("[data-tui-pane]"); const n = h ? Number(h.dataset.tuiPane) : 0; return LEAVES.find((k) => NUM[k] === n) ?? null; };
+  on(document, "pointerdown", (e) => { const k = leafOfEl(e.target); if (k) active = k; }, true);
+  on(document, "focusin", (e) => { const k = leafOfEl(e.target); if (k) active = k; }, true);
+  const dropEl = document.createElement("div");
+  dropEl.className = "tui-drop";
+  dropEl.hidden = true;
+  dropEl.innerHTML = "<span></span>";
+  document.body.appendChild(dropEl);
+  const EDGE_PX = 24;
+  // where a drop at (x, y) would put pane `id`: {target, edge, rect} or null
+  function dropAt(id, x, y) {
+    const g = grid();
+    if (!g) return null;
+    const gr = g.getBoundingClientRect(), top = Math.max(gr.top, document.querySelector("#global-nav-bar")?.getBoundingClientRect().bottom ?? gr.top);
+    const W_ = gr.right - gr.left, H_ = gr.bottom - top;
+    // the window's own edges: dock along the whole side
+    if (x - gr.left < EDGE_PX) return { target: null, edge: "l", rect: [gr.left, top, W_ / 4, H_], label: "dock left" };
+    if (gr.right - x < EDGE_PX) return { target: null, edge: "r", rect: [gr.right - W_ / 4, top, W_ / 4, H_], label: "dock right" };
+    if (y - top < EDGE_PX && y >= top) return { target: null, edge: "t", rect: [gr.left, top, W_, H_ / 4], label: "dock top" };
+    if (gr.bottom - y < EDGE_PX) return { target: null, edge: "b", rect: [gr.left, gr.bottom - H_ / 4, W_, H_ / 4], label: "dock bottom" };
+    for (const k of LEAVES) {
+      if (k === id) continue;
+      const h = hostOf(k);
+      if (!h || (k === "hud" && !hudUp())) continue;
+      const r = h.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom || r.width < 1 || r.height < 1) continue;
+      const u = (x - r.left) / r.width, v = (y - r.top) / r.height;
+      if (u > 0.3 && u < 0.7 && v > 0.3 && v < 0.7) return { target: k, edge: "swap", rect: [r.left, r.top, r.width, r.height], label: `swap with [${NUM[k]}]` };
+      const d = { l: u, r: 1 - u, t: v, b: 1 - v }, edge = Object.keys(d).reduce((a, b) => d[a] <= d[b] ? a : b);
+      const rect = edge === "l" ? [r.left, r.top, r.width / 2, r.height] : edge === "r" ? [r.left + r.width / 2, r.top, r.width / 2, r.height]
+        : edge === "t" ? [r.left, r.top, r.width, r.height / 2] : [r.left, r.top + r.height / 2, r.width, r.height / 2];
+      return { target: k, edge, rect, label: `${{ l: "left of", r: "right of", t: "above", b: "below" }[edge]} [${NUM[k]}]` };
+    }
+    return null;
+  }
+  on(document, "pointerdown", (e) => {
+    if (e.button !== 0 || !e.target.matches?.(".tui-frame .t, .tui-frame .t *")) return;
+    const id = leafOfEl(e.target.closest(".tui-frame"));
+    if (!id) return;
+    e.preventDefault(); e.stopPropagation();
+    const t = e.target.closest(".t"), x0 = e.clientX, y0 = e.clientY;
+    t.setPointerCapture(e.pointerId);
+    let dragging = false, drop = null;
+    const host = hostOf(id);
+    const stop = () => {
+      t.removeEventListener("pointermove", move); t.removeEventListener("pointerup", up); t.removeEventListener("pointercancel", stop);
+      removeEventListener("keydown", esc, true);
+      document.documentElement.classList.remove("tui-dragging");
+      host?.classList.remove("tui-lifted");
+      dropEl.hidden = true;
+    };
+    const move = (ev) => {
+      if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+      if (!dragging) { dragging = true; document.documentElement.classList.add("tui-dragging"); host?.classList.add("tui-lifted"); }
+      drop = dropAt(id, ev.clientX, ev.clientY);
+      dropEl.hidden = !drop;
+      if (drop) {
+        const [l, tp, w, h] = drop.rect;
+        Object.assign(dropEl.style, { left: `${l}px`, top: `${tp}px`, width: `${w}px`, height: `${h}px` });
+        dropEl.firstChild.textContent = `[${NUM[id]}] ${drop.label}`;
+      }
+    };
+    const up = () => { stop(); if (dragging && drop) { setLayout(moved(layout, id, drop.target, drop.edge)); flash(id); } };
+    const esc = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); drop = null; stop(); } };
+    t.addEventListener("pointermove", move);
+    t.addEventListener("pointerup", up);
+    t.addEventListener("pointercancel", stop);
+    addEventListener("keydown", esc, true);
+  }, true);
+  const flash = (k) => { const h = hostOf(k); if (h) dissolve(h, "in"); };
+
+  // ---- keys ----
+  const DIRS = { ArrowLeft: "l", ArrowRight: "r", ArrowUp: "t", ArrowDown: "b" };
+  // the pane next to `k` on side `dir`: the nearest one that way, preferring the most overlap across
+  function neighbour(k, dir) {
+    const a = hostOf(k)?.getBoundingClientRect();
+    if (!a) return null;
+    let best = null, bestScore = -Infinity;
+    for (const o of LEAVES) {
+      if (o === k || (o === "hud" && !hudUp())) continue;
+      const r = hostOf(o)?.getBoundingClientRect();
+      if (!r || r.width < 1 || r.height < 1) continue;
+      const gap = dir === "l" ? a.left - r.right : dir === "r" ? r.left - a.right : dir === "t" ? a.top - r.bottom : r.top - a.bottom;
+      if (gap < -4) continue;
+      const overlap = dir === "l" || dir === "r" ? Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top) : Math.min(a.right, r.right) - Math.max(a.left, r.left);
+      if (overlap <= 0) continue;
+      const score = -gap * 1000 + overlap;
+      if (score > bestScore) { bestScore = score; best = o; }
+    }
+    return best;
+  }
+  on(document, "keydown", (e) => {
+    if (!e.ctrlKey || !e.altKey || e.metaKey) return;
+    if (e.key === "0" && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); setLayout(DEFAULT_LAYOUT); return; }
+    const dir = DIRS[e.key];
+    if (!dir) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.shiftKey) { setLayout(moved(layout, active, null, dir)); flash(active); return; }
+    const o = neighbour(active, dir);
+    if (o) { setLayout(moved(layout, active, o, "swap")); flash(active); }
+  }, true);
+
   tagStructure();
+  applyLayout();
   frameAll();
   if (shown) void connect();
   void pollTheme();
@@ -1105,7 +1874,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   const syncSoon = () => later("sync", syncBar, 50);
   const PEV = ["onplaypause", "onvolume", "songchange"];
   for (const ev of PEV) { try { Spicetify.Player.addEventListener(ev, syncSoon); } catch { /* gone */ } }
-  const tick = setInterval(guard("tick", () => { dock(); tagStructure(); frameAll(); syncBar(); entityRamp(); topBar(); if (shown && !frame) void connect(); }, 20), 1000);
+  const tick = setInterval(guard("tick", () => { dock(); tagStructure(); applyLayout(); frameAll(); syncBar(); entityRamp(); topBar(); if (shown && !frame) void connect(); else void alive(); }, 20), 1000);
   const themeTick = setInterval(guard("theme", () => { void pollTheme(); }, 20), 3000);
   const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { for (const c of cands.values()) if (c.state === "no") c.state = ""; probeDirty = true; later("h-probe", probeSoon, 900); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { seen = new WeakSet(); queueScan(rootEl); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
 
@@ -1133,13 +1902,18 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
       try { button?.deregister(); } catch { /* gone */ }
       for (const fr of frames.values()) { fr.frame.remove(); delete fr.host.dataset.tuiPane; }
       for (const el of [...touched]) unput(el);
-      for (const e of tagged) for (const a of ["data-tui-grid", "data-tui-thead", "data-tui-sub"]) e.removeAttribute(a);
+      for (const e of tagged) for (const a of ["data-tui-grid", "data-tui-thead", "data-tui-sub", "data-tui-area"]) e.removeAttribute(a);
       tagged.clear();
       pane.remove();
-      style.remove(); dis.remove();
+      style.remove(); dis.remove(); layStyle.remove(); dropEl.remove(); handleBox.remove(); libBar.remove(); handleRo.disconnect(); cinemaMo.disconnect();
+      for (const e of overlays) e.removeAttribute("data-tui-overlay");
+      document.querySelectorAll("[data-tui-gone]").forEach((e) => e.removeAttribute("data-tui-gone"));
+      for (const e of oriented) { delete e.dataset.tuiOrient; e.removeAttribute("data-tui-mini"); e.style.removeProperty("--tui-cover"); }
+      for (const e of Object.values(vmeters)) e.remove();
+      for (const [ev, f] of [["onprogress", vmProgress], ["songchange", vmSong], ["onvolume", vmSong]]) { try { Spicetify.Player.removeEventListener(ev, f); } catch { /* gone */ } }
       for (const k of ["--tui-page", "--tui-page-dark"]) document.querySelector("#main-view")?.style.removeProperty(k);
       document.querySelector("#main-view")?.removeAttribute("data-tui-photo");
-      for (const k of ["--tui-hud-h", "--tui-red", "--tui-green", "--tui-yellow", "--tui-blue", "--tui-magenta", "--tui-cyan"]) document.documentElement.style.removeProperty(k);
+      for (const k of ["--tui-hud-h", "--tui-hud-w", "--tui-player-w", "--tui-red", "--tui-green", "--tui-yellow", "--tui-blue", "--tui-magenta", "--tui-cyan"]) document.documentElement.style.removeProperty(k);
   };
   window.__tuiHud = { show, stats, dispose: () => disposeFn() };
 })();

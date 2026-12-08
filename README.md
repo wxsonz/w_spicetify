@@ -28,8 +28,41 @@ node dev.mjs off        # take it out again (also gone on any Spotify reload)
 
 **In Spotify**
 - `Ctrl+Alt+H` or the bars button in the player bar shows/hides the HUD. Hidden = the iframe is removed, so
-  the capture and DSP stop.
-- Drag the HUD pane's top border to resize it (kept in localStorage `tui-hud:h`).
+  the capture and DSP stop. With no audio-hud server the pane is not there at all (out of the layout, the
+  rest takes its space); it is probed every second and comes back by itself when the server does.
+- **Resize.** Every border between two panes is a handle (it lights up under the pointer): drag it to resize, double-click
+  to let a pinned size go. It resizes the side with a size of its own and leaves the side that takes the rest:
+  sidebars through Spotify's own resizer (so collapsing the library still works), the HUD and the column player
+  through their sizes (`tui-hud:h` / `tui-hud:w` / `tui-hud:pw`), anything else by pinning that grid track
+  (`tui-hud:sizes`). The last track that takes the rest is never pinned. The labels on a border stay draggable.
+- **Layout.** The five panes (`[1]` lib, `[2]` main, `[3]` right sidebar, `[4]` audio-hud, `[5]` player) can go anywhere:
+  - drag a pane by its `[n]` title onto another pane: near an edge docks it on that side, the middle swaps the two;
+    onto the window's outer 24px it docks along that whole side. `Esc` cancels.
+  - `Ctrl+Alt+arrow` swaps the active pane (the last one clicked) with its neighbour that way;
+    `Ctrl+Alt+Shift+arrow` moves it to that side of the window; `Ctrl+Alt+0` restores the default.
+  - The layout is a split tree (like tmux) compiled to Spotify's own root grid, saved in localStorage
+    `tui-hud:layout`. In a column the HUD gets `data-tui-orient="col"` and a width, so a vertical audio-hud
+    layout can key off its own viewport.
+  - Each pane has a design for standing the other way round:
+    - `[5]` player as a column: progress is a meter down the left (fills top → bottom, elapsed above,
+      length below; click or drag to seek), volume a fader up the right (fills bottom → top; click, drag or
+      wheel ±5). Between them the cover at 640px, the title, the transport keys and the other keys.
+    - `[3]` now-playing view as a row: its sections flow into 340px columns, read left to right (scrolls sideways).
+    - `[1]` library as a row: the collapsed (covers-only) library becomes a sideways shelf of covers as tall as the
+      strip (drag its border to size them); the wheel moves it along. Covers load their 640px file, so they stay
+      sharp. (Spotify's list is virtualized, so its scroller is turned a quarter and scaled up, covers turned back.)
+      Expanded (click Your Library), the header is a column on the left: title with `+`, the filter chips on one
+      line, then a filter field and the sort key (ours, wired to Spotify's own: typing filters the library, the key
+      opens Spotify's sort menu); each item is a card, cover over name and description. Spotify's full-window
+      library (`⤢`) cannot lie in a strip: in a row its key is hidden and the library is kept at sidebar size.
+  - Spotify's takeovers stay panes, placed from the current layout. The expanded now-playing view (`⤢` in `[3]`, or
+    the lyrics card's full-screen key) is `[3]` grown: `[3]`'s cell joined with `[2]`'s when the two form a rectangle
+    nothing else cuts into, else `[3]`'s cell alone; the panes it covers are hidden while it is up, the rest stay.
+    It follows Spotify's state on `<html>` (`data-cinema-npv-*`). Spotify's slide (View Transitions) is off: the view
+    dissolves in, and on the way out the panes under it dissolve back. The lyrics screen takes `[2]`'s cell. The nav,
+    the player bar and the view's header no longer fade out when the mouse rests.
+  - An axis with no pane that takes the rest gives it to one (the HUD if it owns a track, which then fills it, else
+    the last track that sizes to content), so Spotify's banner / nav rows never soak up the spare room.
 - Keys inside the HUD (`1`–`4`, `n`, `f`, `?` …) work once you click into it.
 - Another server: `localStorage.setItem("tui-hud:url", "http://127.0.0.1:7788/?embed=1")` in DevTools.
 
