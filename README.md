@@ -19,12 +19,18 @@ audio-hud server's `/theme`, which allows Spotify's origin only. Gradients are f
 Spotify's class names are hashed. Each one is replaced with a dither of its own top colour over its bottom one.
 
 ```
-./install.sh            # link the extension, enable it, run the HUD server whenever Spotify runs
-spicetify apply         # restarts Spotify; needed once to load the extension
-node dev.mjs            # hot-load tui-hud.js into the running Spotify over DevTools (port 9223), no restart
+./install.sh            # build, link the extension, enable it, run the HUD server whenever Spotify runs
+spicetify apply         # restarts Spotify; needed once to load the extension (and after a rebuild, to keep it)
+node dev.mjs            # build, then hot-load into the running Spotify over DevTools (port 9223), no restart
 node dev.mjs off        # take it out again (also gone on any Spotify reload)
+make check              # typecheck, build, tests, shape checks
+make pin > a.txt        # what it sets in the running Spotify, to diff before / after a change
 ./install.sh --remove
 ```
+
+**Code:** `tui-hud.ts` is the source; esbuild bundles it (and the folders it uses) into
+`build/tui-hud.js`, the one file Spotify loads (not in git). How the code is laid out and the
+rules it follows: [AGENTS.md](AGENTS.md), [decisions/](decisions/).
 
 **In Spotify**
 - `Ctrl+Alt+H` or the bars button in the player bar shows/hides the HUD. Hidden = the iframe is removed, so

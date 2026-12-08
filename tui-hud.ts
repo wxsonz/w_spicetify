@@ -4,6 +4,11 @@
 // video) stay sharp, just framed. audio-hud is docked as pane [4] above the player bar.
 // Colours: huewire's (--spice-*), plus its 16 ANSI colours read from the audio-hud server (/theme).
 // Safe to evaluate again (node dev.mjs): it removes its previous instance first.
+import {
+  AREA, LEAVES, NUM, LAYOUT_DEFAULT, layout_is_leaf, layout_valid, layout_prune, layout_moved,
+  layout_compile, layout_grid_area, layout_takeover,
+} from "./core/layout/index.ts";
+
 (async function tuiHud() {
   const ID = "tui-hud";
   const HUD_URL = localStorage.getItem(`${ID}:url`) || "http://127.0.0.1:7787/?embed=1";
@@ -1274,30 +1279,10 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   //   Ctrl+Alt+arrow       swap the active pane with its neighbour that way
   //   Ctrl+Alt+Shift+arrow move the active pane to that side of the window
   //   Ctrl+Alt+0           back to the default layout
-  const AREA = { lib: "left-sidebar", main: "main-view", right: "right-sidebar", hud: "tui-hud", player: "now-playing-bar" };
-  const LEAVES = Object.keys(AREA);
-  const NUM = { lib: 1, main: 2, right: 3, hud: 4, player: 5 };
-  const DEFAULT_LAYOUT = { d: "v", a: { d: "h", a: "lib", b: { d: "h", a: "main", b: "right" } }, b: { d: "v", a: "hud", b: "player" } };
-  const isLeaf = (n) => typeof n === "string";
+  // the tree, its checks and moves: core/layout (old names kept until the style pass)
+  const DEFAULT_LAYOUT = LAYOUT_DEFAULT;
+  const isLeaf = layout_is_leaf, prune = layout_prune, validLayout = layout_valid, moved = layout_moved;
   const hudUp = () => !pane.classList.contains("collapsed") && !pane.classList.contains("offline");
-  const leavesOf = (n) => isLeaf(n) ? [n] : [...leavesOf(n.a), ...leavesOf(n.b)];
-  const wellFormed = (n) => isLeaf(n) ? LEAVES.includes(n) : !!n && (n.d === "h" || n.d === "v") && wellFormed(n.a) && wellFormed(n.b);
-  const validLayout = (n) => { try { const l = leavesOf(n); return wellFormed(n) && l.length === LEAVES.length && LEAVES.every((k) => l.includes(k)); } catch { return false; } };
-  const prune = (n, keep) => {
-    if (isLeaf(n)) return keep(n) ? n : null;
-    const a = prune(n.a, keep), b = prune(n.b, keep);
-    return a && b ? { d: n.d, a, b } : a ?? b;
-  };
-  const mapLeaves = (n, f) => isLeaf(n) ? f(n) : { d: n.d, a: mapLeaves(n.a, f), b: mapLeaves(n.b, f) };
-  // put `id` beside `target` (a leaf, or the whole tree when target is null) on side `edge`
-  const besides = (node, id, edge) => edge === "l" ? { d: "h", a: id, b: node } : edge === "r" ? { d: "h", a: node, b: id }
-    : edge === "t" ? { d: "v", a: id, b: node } : { d: "v", a: node, b: id };
-  function moved(tree, id, target, edge) {
-    if (edge === "swap") return mapLeaves(tree, (k) => k === id ? target : k === target ? id : k);
-    const rest = prune(tree, (k) => k !== id);
-    if (!rest) return tree;
-    return target == null ? besides(rest, id, edge) : mapLeaves(rest, (k) => k === target ? besides(k, id, edge) : k);
-  }
   let layout = (() => { try { const l = JSON.parse(localStorage.getItem(`${ID}:layout`) ?? "null"); return validLayout(l) ? l : DEFAULT_LAYOUT; } catch { return DEFAULT_LAYOUT; } })();
   const isDefault = () => JSON.stringify(layout) === JSON.stringify(DEFAULT_LAYOUT);
   function setLayout(next) {
@@ -1334,9 +1319,6 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
       overlays.add(e);
     }
   }
-  // each pane's size along each axis: "fr" takes what is left, "auto" is the pane's own (sidebar width, HUD height ...)
-  const W = (k, o) => k === "main" ? "fr" : k === "lib" || k === "right" ? "auto" : o === "col" ? "auto" : "fr";
-  const H = (k, o) => k === "hud" || k === "player" ? (o === "col" ? "fr" : "auto") : "fr";
   const layStyle = document.createElement("style");
   layStyle.id = `${ID}-layout`;
   document.head.appendChild(layStyle);
@@ -1355,66 +1337,21 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
     const keep = (k) => k === "hud" ? pane.parentElement === g && hudUp() : !!hostOf(k);
     const tree = prune(layout, keep);
     if (!tree) return;
-    // boxes on a lattice of halvings: cuts that coincide become one grid line
-    const box = {};
-    (function lay(n, x0, y0, x1, y1, o) {
-      if (isLeaf(n)) { box[n] = { x0, y0, x1, y1, o }; return; }
-      if (n.d === "h") { const m = (x0 + x1) / 2; lay(n.a, x0, y0, m, y1, "col"); lay(n.b, m, y0, x1, y1, "col"); }
-      else { const m = (y0 + y1) / 2; lay(n.a, x0, y0, x1, m, "row"); lay(n.b, x0, m, x1, y1, "row"); }
-    })(tree, 0, 0, 1, 1, "row");
-    const ks = Object.keys(box);
-    const cuts = (lo, hi) => [...new Set(ks.flatMap((k) => [box[k][lo], box[k][hi]]))].sort((a, b) => a - b);
-    const xs = cuts("x0", "x1"), ys = cuts("y0", "y1");
-    // a track is "1fr" when a pane spanning exactly it wants the rest, else "auto" (the pane's own size); its owner
-    // (the first pane spanning exactly it) is what a drag on its border resizes, and a size dragged into it is kept
-    const track = (cs, i, lo, hi, size, axis) => {
-      const own = ks.filter((k) => box[k][lo] === cs[i] && box[k][hi] === cs[i + 1]).sort((a, b) => LEAVES.indexOf(a) - LEAVES.indexOf(b));
-      const kind = !own.length || own.map((k) => size(k, box[k].o)).includes("fr") ? "fr" : "auto";
-      const owner = own[0] ?? null, px = owner ? sizes[axis][`${owner}:${box[owner].o}`] : 0;
-      return { kind, owner, css: px > 0 ? `${Math.round(px)}px` : kind === "fr" ? "minmax(0, 1fr)" : "auto" };
-    };
-    const colT = xs.slice(0, -1).map((_, i) => track(xs, i, "x0", "x1", W, "w"));
-    const rowT = ys.slice(0, -1).map((_, i) => track(ys, i, "y0", "y1", H, "h"));
-    // an axis with no track that takes the rest would hand the spare room to Spotify's banner / nav rows (they have
-    // no size of their own): one track takes it, the HUD's if it owns one, else the last that sizes to its content
-    for (const T of [colT, rowT]) {
-      if (T.some((t) => t.css.includes("fr"))) continue;
-      const free = T.filter((t) => t.css === "auto");
-      const t = free.find((t) => t.owner === "hud") ?? free.at(-1);
-      if (t) { t.kind = "fr"; t.css = "minmax(0, 1fr)"; t.filled = true; }
-    }
+    // boxes, tracks, cells and the grid-template text: core/layout
+    const compiled = layout_compile(tree, sizes);
+    const box = compiled.boxes, ks = Object.keys(box), colT = compiled.cols, rowT = compiled.rows;
     // the HUD fills a row it was handed that way (its own height is then a minimum, not its size)
     const hudFill = rowT.some((t) => t.filled && t.owner === "hud");
     if (pane.hasAttribute("data-tui-fill") !== hudFill) pane.toggleAttribute("data-tui-fill", hudFill);
-    const cols = colT.map((t) => t.css), rows = rowT.map((t) => t.css);
-    const cell = (x, y) => ks.find((k) => box[k].x0 <= x && x < box[k].x1 && box[k].y0 <= y && y < box[k].y1);
-    const cellAt = (i, j) => cell((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2);
+    const cellAt = (i, j) => compiled.cells[j][i];
     lastGrid = { box, colT, rowT, cellAt };
-    const n = cols.length;
-    const lines = [`"${Array(n).fill("top-banner").join(" ")}"`, `"${Array(n).fill("global-nav").join(" ")}"`,
-      ...rows.map((r, j) => `"${cols.map((_, i) => AREA[cellAt(i, j)]).join(" ")}" ${r}`)];
     const def = isDefault();
     if (!def) tagOverlays(g);
-    // Spotify's takeovers, placed from the layout (not from its area names): a box → grid lines (rows after the
-    // banner and nav). The expanded now-playing view is [3] grown: [3]'s cell joined with [2]'s when the two make a
-    // rectangle nothing else cuts into (as in Spotify's own layout), else [3]'s cell alone; the panes it covers are
-    // hidden while it is up. The lyrics screen is a page: [2]'s cell.
-    const gridArea = (b) => `${ys.indexOf(b.y0) + 3} / ${xs.indexOf(b.x0) + 1} / ${ys.indexOf(b.y1) + 3} / ${xs.indexOf(b.x1) + 1}`;
-    // [3] grown to the biggest rectangle of whole panes that holds it and leaves the player (the controls) out: in
-    // Spotify's own layout that is lib + main + [3], as Spotify does; elsewhere whatever the layout gives
-    let npvBox = box.right, npvCovers = ["right"];
-    if (box.right) {
-      const others = ks.filter((k) => k !== "right" && k !== "player");
-      let best = 0;
-      for (let m = 0; m < 1 << others.length; m++) {
-        const set = ["right", ...others.filter((_, i) => m >> i & 1)];
-        const u = { x0: Math.min(...set.map((k) => box[k].x0)), y0: Math.min(...set.map((k) => box[k].y0)), x1: Math.max(...set.map((k) => box[k].x1)), y1: Math.max(...set.map((k) => box[k].y1)) };
-        const area = (u.x1 - u.x0) * (u.y1 - u.y0);
-        const filled = Math.abs(set.reduce((a, k) => a + (box[k].x1 - box[k].x0) * (box[k].y1 - box[k].y0), 0) - area) < 1e-9;
-        const cut = ks.some((k) => !set.includes(k) && box[k].x0 < u.x1 && u.x0 < box[k].x1 && box[k].y0 < u.y1 && u.y0 < box[k].y1);
-        if (filled && !cut && area > best + 1e-9) { best = area; npvBox = u; npvCovers = set; }
-      }
-    }
+    // Spotify's takeovers, placed from the layout (not from its area names): the expanded now-playing view where
+    // core/layout puts it (the panes it covers are hidden while it is up); the lyrics screen is a page: [2]'s cell
+    const gridArea = (b) => layout_grid_area(compiled, b);
+    const take = layout_takeover(compiled);
+    const npvBox = take?.box, npvCovers = take?.covers ?? ["right"];
     const npvEl = npvTakeover(), npvUp = !def && !!npvEl;
     if (!!npvEl !== npvWas) { // it came or went: dissolve it in, or what it uncovers; and give it its frame
       npvWas = !!npvEl;
@@ -1424,7 +1361,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
     }
     for (const k of LEAVES) { const h = hostOf(k), on = npvUp && npvCovers.includes(k); if (h && h.hasAttribute("data-tui-gone") !== on) h.toggleAttribute("data-tui-gone", on); }
     npvCovered = npvCovers;
-    const css = `.Root > div[data-tui-grid] { grid-template: ${lines.join("\n    ")} / ${cols.join(" ")} !important; }\n` +
+    const css = `.Root > div[data-tui-grid] { grid-template: ${compiled.template} !important; }\n` +
       (def ? "" : `[data-tui-overlay="all"] { grid-area: 3 / 1 / -1 / -1 !important; }\n` +
         (box.main ? `[data-tui-overlay="main"] { grid-area: ${gridArea(box.main)} !important; }\n` : "") +
         (npvBox ? `[data-tui-overlay="npv"] { grid-area: ${gridArea(npvBox)} !important; }\n` : "") +

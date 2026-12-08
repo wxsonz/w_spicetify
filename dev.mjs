@@ -1,9 +1,10 @@
 // Hot-load tui-hud.js into the running Spotify over DevTools (huewire launches it with
 // --remote-debugging-port=9223); no `spicetify apply`, no restart. Gone again on Spotify reload.
-//   node dev.mjs            load (or reload) tui-hud.js
+//   node dev.mjs            build (npm run build), then load (or reload) build/tui-hud.js
 //   node dev.mjs off        remove it
 //   node dev.mjs shot F     screenshot to F (png)
 import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 const PORT = process.env.DEVTOOLS_PORT ?? 9223;
 const here = new URL(".", import.meta.url).pathname;
 const [cmd = "load", arg] = process.argv.slice(2);
@@ -26,7 +27,11 @@ const evaluate = async (expression) => {
   return r.result?.result?.value;
 };
 
-if (cmd === "load") { await evaluate(readFileSync(`${here}tui-hud.js`, "utf8")); console.log("tui-hud loaded"); }
+if (cmd === "load") {
+  execFileSync("npm", ["run", "-s", "build"], { cwd: here, stdio: ["ignore", "ignore", "inherit"] });
+  await evaluate(readFileSync(`${here}build/tui-hud.js`, "utf8"));
+  console.log("tui-hud loaded");
+}
 else if (cmd === "off") { await evaluate("window.__tuiHud?.dispose?.(); delete window.__tuiHud"); console.log("tui-hud removed"); }
 else if (cmd === "shot") { const r = await call("Page.captureScreenshot", { format: "png" }); writeFileSync(arg ?? "shot.png", Buffer.from(r.result.data, "base64")); }
 else if (cmd === "eval") console.log(JSON.stringify(await evaluate(arg), null, 1));

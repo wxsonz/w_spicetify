@@ -1,0 +1,36 @@
+# tui-hud
+
+A Spicetify extension that draws Spotify like a TUI (box-drawing panes, dither, Nerd Font icons),
+with movable, resizable panes and audio-hud docked as pane `[4]`. What it does: [README.md](README.md).
+
+## Code design
+Follow my Code Book: ~/_research/software/me/code-book.md
+(read it first, then the chapters it names). Kind: web (TypeScript in the browser, no server).
+Check command: `make check`. One folder's tests: `node --test "tests/<path>/*.test.ts"`.
+Differences from the book:
+- The browser bundle is one file Spotify loads: `build/tui-hud.js`, made by esbuild from
+  `tui-hud.ts` (decisions/001).
+- `tui-hud.ts` is still most of the program: folders are being cut out of it, pure ones
+  (`core/`) first; until it is only wiring it is not typechecked (decisions/001).
+- Style is still K&R / 2 spaces / camelCase in `tui-hud.ts`; CODE-10 comes in its own pass.
+
+## Run and check
+- `node dev.mjs`: build, then hot-load into the running Spotify (DevTools port 9223)
+- `make check`: typecheck, build, tests, shape checks (`tools/check/`)
+- `make pin > a.txt` before and after a change that should not change output, then
+  `diff`: every stylesheet, `data-tui-*` attribute and `--tui-*` variable it sets (PROOF-3)
+- `./install.sh`: build, link `build/tui-hud.js` into Spicetify, run the HUD server with Spotify
+
+## Layout (one job per folder; each has a CONTRACT.md and an index.ts)
+- `tui-hud.ts`: the wiring file, and for now still the rest of the program (decisions/001)
+- `core/layout/`: the split tree of the five panes compiled to one CSS grid, and where
+  Spotify's expanded now-playing view goes
+- `tests/`: mirrors `core/`
+- `tools/pin.mjs`: what the loaded extension sets in Spotify, as text (PROOF-3)
+- `tools/check/`: `contract_doc`, `no_cross`, `no_world`, run by `make check`
+
+## Rules here
+- Spotify's DOM is React's: restyle and tag, never move or rebuild its nodes.
+- Selectors: `data-testid`, aria labels, ids, grid area names. Never hashed class names.
+- Every observer, timer and frame goes through the circuit breaker (`guard`, `later`,
+  `nextFrame`); `dispose` undoes everything it set.
