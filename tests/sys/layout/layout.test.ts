@@ -340,3 +340,23 @@ test("B13 the open view leaves the border labels whole", () =>
 		assert.doesNotMatch(r.sheet(), /outline|clip-margin/);
 	}
 });
+
+test("B14 back on the default, the overlay tags come off", () =>
+{
+	const r = rig({ layout: JSON.stringify(STRIP) });
+	const tags = (): number => [r.lyrics, r.view, r.toast]
+		.filter((e) => e.hasAttribute("data-tui-overlay")).length;
+	r.layout.apply();
+	assert.equal(tags(), 3);
+	r.layout.set_tree(LAYOUT_DEFAULT);
+	assert.equal(tags(), 0);
+	r.layout.set_tree(STRIP);
+	delete r.view.dataset.tuiArea;
+	r.npv(true);
+	r.layout.apply();
+	r.layout.set_tree(LAYOUT_DEFAULT);
+	assert.equal(r.layout.npv_takeover(), r.view);
+	r.npv(false);
+	r.layout.apply();
+	assert.equal(tags(), 0);
+});

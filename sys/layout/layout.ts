@@ -167,6 +167,16 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 		}
 	};
 
+	// the default places no overlay: Spotify's own areas do. (Not while the
+	// expanded view is up: scan gives a tagged child no data-tui-area, so
+	// the view is known by its tag alone)
+	const untag_overlays = (): void =>
+	{
+		for (const e of overlays)
+			e.removeAttribute("data-tui-overlay");
+		overlays.clear();
+	};
+
 	// the expanded now-playing view: up by Spotify's own state on <html>
 	// (enter: pre → during → post; exit: pre → during → post, ~1 s each by
 	// its timers). Up from "during enter" (its content is in by then) until
@@ -244,6 +254,8 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 		const is_plain = is_default();
 		if (!is_plain)
 			tag_overlays(g);
+		else if (!view)
+			untag_overlays();
 
 		/* 3. Spotify's takeovers, placed from the layout (not from its area
 		   names): the expanded view where core/layout puts it, the panes it
