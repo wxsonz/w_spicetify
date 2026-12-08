@@ -14,6 +14,7 @@ import {
 } from "./core/colour/index.ts";
 import { palette_from_theme } from "./core/palette/index.ts";
 import { images_big_src } from "./core/images/index.ts";
+import { breaker_make, breaker_browser_world } from "./sys/breaker/index.ts";
 
 (async function tuiHud() {
   const ID = "tui-hud";
@@ -22,32 +23,14 @@ import { images_big_src } from "./core/images/index.ts";
   while (!document.querySelector("#global-nav-bar") || !window.Spicetify?.Platform || !Spicetify.Player) await sleep(100);
 
   window.__tuiHud?.dispose?.();
-  const off = [];
-  const on = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); off.push(() => t.removeEventListener(ev, fn, o)); };
 
   // ---------- circuit breaker: nothing here may ever be able to spin ----------
-  // Every observer callback and every timer / frame handler that writes to the DOM runs through guard(): more than
-  // `limit` calls within one second means a feedback loop, and the whole extension disposes itself (all observers
-  // disconnected, timers and frames cancelled, CSS removed) instead of freezing Spotify. After that, everything is a no-op.
-  let dead = false, disposed = false, disposeFn = null;
-  const hits = new Map();
-  const runaway = (name, limit = 300) => {
-    if (dead) return true;
-    const t = performance.now();
-    let h = hits.get(name);
-    if (!h || t - h.t > 1000) hits.set(name, h = { t, n: 0 });
-    if (++h.n <= limit) return false;
-    console.error(`[tui-hud] runaway ${name}: disabling`);
-    try { disposeFn?.(); } catch (e) { console.error("[tui-hud] dispose failed", e); }
-    dead = true;
-    return true;
-  };
-  const guard = (name, fn, limit) => function (...a) { return runaway(name, limit) ? undefined : fn.apply(this, a); };
-  // timers and frames that dispose can always cancel (and that do nothing once it has run)
-  const timers = new Set(), frames_ = new Set();
-  const later = (name, fn, ms) => { const g = guard(name, fn); const t = setTimeout(() => { timers.delete(t); g(); }, ms); timers.add(t); return t; };
-  const cancel = (t) => { clearTimeout(t); timers.delete(t); };
-  const nextFrame = (name, fn) => { const g = guard(name, fn); const r = requestAnimationFrame(() => { frames_.delete(r); g(); }); frames_.add(r); return r; };
+  // Every observer callback, every timer / frame / interval handler and every listener goes through the breaker
+  // (sys/breaker): more than `limit` calls within one second means a feedback loop, and the whole extension disposes
+  // itself instead of freezing Spotify. After that, everything is a no-op. Old local names kept until the style pass.
+  let disposeFn = null;
+  const brk = breaker_make(breaker_browser_world("[tui-hud]"), () => disposeFn?.());
+  const { runaway, guard, later, cancel, on, every } = brk, nextFrame = brk.next_frame, isDead = brk.is_dead;
 
   // ---------- dither: 8×8 Bayer ordered dither, one dot = 2 device pixels so it stays crisp ----------
   // A vertical ramp done exactly: the dots of threshold level t (1 in every 8×8 cell) are lit wherever the ramp is
@@ -992,8 +975,8 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
     for (const x of next) if (leaving.has(x)) unleave(x);
     chain = next;
   };
-  on(document, "pointerover", (e) => { if (!dead && e.target instanceof Element) hoverTo(e.target.closest(hostSel)); }, true);
-  on(document.documentElement, "pointerleave", () => { if (!dead) hoverTo(null); });
+  on(document, "pointerover", (e) => { if (!isDead() && e.target instanceof Element) hoverTo(e.target.closest(hostSel)); }, true);
+  on(document.documentElement, "pointerleave", () => { if (!isDead()) hoverTo(null); });
 
   // ---------- the HUD pane ----------
   const grid = () => document.querySelector("#global-nav-bar")?.parentElement;
@@ -1780,24 +1763,18 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   const syncSoon = () => later("sync", syncBar, 50);
   const PEV = ["onplaypause", "onvolume", "songchange"];
   for (const ev of PEV) { try { Spicetify.Player.addEventListener(ev, syncSoon); } catch { /* gone */ } }
-  const tick = setInterval(guard("tick", () => { dock(); tagStructure(); applyLayout(); frameAll(); syncBar(); entityRamp(); topBar(); if (shown && !frame) void connect(); else void alive(); }, 20), 1000);
-  const themeTick = setInterval(guard("theme", () => { void pollTheme(); }, 20), 3000);
+  every("tick", () => { dock(); tagStructure(); applyLayout(); frameAll(); syncBar(); entityRamp(); topBar(); if (shown && !frame) void connect(); else void alive(); }, 1000, 20);
+  every("theme", () => { void pollTheme(); }, 3000, 20);
   const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { for (const c of cands.values()) if (c.state === "no") c.state = ""; probeDirty = true; later("h-probe", probeSoon, 900); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { seen = new WeakSet(); queueScan(rootEl); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
 
   disposeFn = function dispose() {
-      if (disposed) return;
-      disposed = dead = true;
-      clearInterval(tick); clearInterval(themeTick);
-      for (const t of [...timers]) clearTimeout(t);
-      timers.clear();
-      for (const r of frames_) cancelAnimationFrame(r);
-      frames_.clear();
+      if (brk.is_disposed()) return;
+      brk.dispose(); // every interval, timer, frame and listener it started
       mo.disconnect(); barMo.disconnect(); styleMo.disconnect(); headMo.disconnect();
       unlisten?.();
       for (const ev of PEV) { try { Spicetify.Player.removeEventListener(ev, syncSoon); } catch { /* gone */ } }
       document.querySelector(NOW)?.removeAttribute("data-tui-play");
       document.querySelector('[data-testid="volume-bar"]')?.removeAttribute("data-tui-vol");
-      off.forEach((f) => f());
       for (const el of [...live.keys()]) endDissolve(el);
       for (const h of [...leaving.keys()]) unleave(h);
       barEl?.classList.remove("tui-solid", "tui-leaving", "tui-in", "tui-out");

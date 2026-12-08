@@ -2,7 +2,8 @@
 
 Every piece of state that lives in the `tuiHud` closure, who writes it and who reads it,
 before any `sys/` folder is cut out (SHAPE-4). Line numbers are those of `tui-hud.ts` at
-the commit that adds this file; they go stale as the file is cut.
+603738a (the commit that added this file); they go stale as the file is cut, and the
+rows of the folders cut out since are under "Moved out".
 
 ## Sections (writers and readers are named by these)
 The `// ---------- name ----------` headers, plus the two stretches that have none:
@@ -32,16 +33,19 @@ The `// ---------- name ----------` headers, plus the two stretches that have no
 section where it is declared. Found by scanning code only (comments and string text
 blanked, so CSS selectors such as `button[...]` don't count), then checked by hand.
 
+## Moved out
+- **sys/breaker** (D1): `off`, `dead`, `disposed`, `hits`, `timers`, `frames_` now live
+  inside the breaker value `brk` (breaker section), which every section uses through
+  its functions (`guard`, `later`, `cancel`, `nextFrame`, `every`, `on`, `runaway`,
+  `isDead`) and none writes. Its `dispose` clears its intervals, timers, frames and
+  listeners; the tail's `dispose` calls it first. `disposeFn` stays in the wiring
+  (breaker section; set in the tail, called by the breaker on a trip and by
+  `window.__tuiHud.dispose`). The `tick` and `theme` intervals go through `every`.
+
 ## Shared state
 
 | Field | Type | Unit | Writer(s) | Readers | Meaning |
 |---|---|---|---|---|---|
-| `off` | `(() => void)[]` | – | start 25–26 (`on` pushes, for every section) | tail 1796 | undo functions for every listener `on` added |
-| `dead`, `disposed` | `boolean` | – | breaker 32, 42; tail 1785 | breaker 35; hover 995–996; tail 1784 | the breaker tripped / this instance was disposed: stop all work |
-| `disposeFn` | `() => void` | – | breaker 32; tail 1783 | breaker 41; tail 1820 | the instance's dispose, called on a trip or a reload |
-| `hits` | `Map<name, {t, n}>` | `t`: ms (`performance.now`) | breaker 33, 38 | breaker 37 | calls per handler in the last second (the `runaway` count) |
-| `timers` | `Set<timeout id>` | – | breaker 47–49; tail 1788 (clear) | – | every pending `later` timer |
-| `frames_` | `Set<rAF id>` | – | breaker 47, 50; tail 1790 (clear) | tail 1789 | every pending `nextFrame` request |
 | `dithers` | `Map<"fill\|kind", css>` | – | dither 58, 62 | dither 63 | memo of `dither_css` |
 | `shiftCache` | `Map` | px | icons 112, 131 | icons 115 | memo of each glyph's centring shift |
 | `themeText` | `string` | – | palette 584, 589 | palette 588 | the last `/theme` text applied |
@@ -114,7 +118,7 @@ TWO WRITERS: `tintEl`, `tintMissAt`: frames, tail (history listener)
 TWO WRITERS: `button`: toggle, hud (`button.active`)
 TWO WRITERS: `npvWas`, `npvCovered`: frames (declaration only), layout
 TWO WRITERS: `stats`: gradients, entity, hover, frames (each its own keys)
-TWO WRITERS: `dead`, `disposed`, `disposeFn`, `timers`, `frames_`, `tagged`: their own section, tail (`dispose`; teardown only)
+TWO WRITERS: `tagged`: entity, tail (`dispose`; teardown only)
 
 Also crossing a border, though no field is written: layout sets the HUD iframe's
 `pointer-events` (1552, 1562), and entity calls `styleMo.takeRecords` (758).

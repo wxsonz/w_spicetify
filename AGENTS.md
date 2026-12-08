@@ -31,12 +31,18 @@ Differences from the book:
 - `core/colour/`: CSS colours read, mixed and written; a gradient as a two-colour dither choice
 - `core/palette/`: huewire's theme text → the six ANSI accent colours
 - `core/images/`: a Spotify thumbnail URL → the same picture at 640 px
-- `tests/`: mirrors `core/`
+- `sys/breaker/`: the circuit breaker every observer, timer, frame and listener runs through
+- `tests/`: mirrors `core/` and `sys/`
 - `tools/pin.mjs`: what the loaded extension sets in Spotify, as text (PROOF-3)
 - `tools/check/`: `contract_doc`, `no_cross`, `no_world`, `style`, run by `make check`
 
 ## Rules here
+- `sys/` folders keep no module state (CODE-5): each publishes a `<folder>_make(...)` value,
+  made once in `tui-hud.ts` and passed to whoever needs it. What the outside world gives
+  (clock, timers, fetch, the page) is passed in, so tests run on fakes (PROOF-9).
+- `Spicetify` gets one small declaration, with only what `sys/` uses, in
+  `shared/spicetify.d.ts`, when the first folder that uses it is cut (none does yet).
 - Spotify's DOM is React's: restyle and tag, never move or rebuild its nodes.
 - Selectors: `data-testid`, aria labels, ids, grid area names. Never hashed class names.
-- Every observer, timer and frame goes through the circuit breaker (`guard`, `later`,
-  `nextFrame`); `dispose` undoes everything it set.
+- Every observer, timer, frame, interval and listener goes through the circuit breaker
+  (`guard`, `later`, `nextFrame`, `every`, `on`); `dispose` undoes everything it set.
