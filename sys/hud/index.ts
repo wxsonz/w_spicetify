@@ -4,4 +4,5 @@ export type {
 } from "./hud.ts";
 export {
 	hud_make, hud_browser_world, hud_url_checked, HUD_ALIVE_MS,
+	HUD_GRACE_MS,
 } from "./hud.ts";

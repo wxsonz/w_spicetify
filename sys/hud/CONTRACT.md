@@ -6,7 +6,7 @@ its server answers, and the player-bar button and Ctrl+Alt+H that show and hide 
 
 ## Owns
 Per value (no module state): `shown` (also kept by the world, `tui-hud:shown`),
-`offline`, `collapsed`, `probing`, `aliveAt`, the iframe, the button.
+`offline`, `collapsed`, `probing`, `aliveAt`, the grace timer, the iframe, the button.
 
 ## Publishes (only through `index.ts`)
 - `t_hud_frame`: the iframe: `remove()`, `set_pointer(on)` (take pointer events or not).
@@ -29,15 +29,16 @@ Per value (no module state): `shown` (also kept by the world, `tui-hud:shown`),
 - `hud_browser_world(id, hud_url, grid, on_layout) -> t_hud_world`: the real one.
 - `hud_url_checked(text, fallback) -> string`: the HUD URL from settings, or `fallback`
   when it is empty or not an http(s) URL (CODE-6: checked at the edge).
-- `HUD_ALIVE_MS`: 5000.
+- `HUD_ALIVE_MS`: 5000. `HUD_GRACE_MS`: 10000.
 
 ## Uses
-- `sys/breaker` (`on`), `sys/dissolve` (`play`), through their `index.ts`.
+- `sys/breaker` (`on`, `later`, `cancel`), `sys/dissolve` (`play`), through their `index.ts`.
 
 ## Behaviours (one test each)
 - **B1** `connect` (from `start` / `tick` / `show`) runs only when shown, with no iframe
   and no probe in flight. When the server answers, then the iframe opens (if still
-  shown) and the pane is online; when not, the iframe goes and the pane is offline. Each
+  shown) and the pane is online; when not, the iframe goes and the pane is offline (not
+  during the grace, B8). Each
   change of `offline` lays the panes out again (an error there is ignored: before the
   layout exists).
 - **B2** With an iframe, `tick` checks the server at most once per 5000 ms; when it
@@ -53,6 +54,9 @@ Per value (no module state): `shown` (also kept by the world, `tui-hud:shown`),
 - **B6** `dispose` removes the button (a throwing `remove` is ignored) and stops the view.
 - **B7** `hud_url_checked`: an http(s) URL is kept as given; empty, `null`, not a URL, or
   another scheme gives the fallback.
+- **B8** A HUD shown at the start is online (in the layout, its "connecting" line
+  showing) before any probe answers; with no answer in 10 s it goes offline. A hidden one
+  starts offline.
 
 ## Rules here
 - The page, the server and Spicetify are reached only through the world.

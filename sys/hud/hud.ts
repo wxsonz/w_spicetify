@@ -1,7 +1,7 @@
 // sys/hud: audio-hud docked as pane [4]: the pane, the iframe that is the HUD
 // while it is shown and its server answers, and the toggle (player-bar button
 // and Ctrl+Alt+H).
-import type { t_breaker } from "../breaker/index.ts";
+import type { t_breaker, t_handle } from "../breaker/index.ts";
 import type { t_dissolver, t_dissolve_el } from "../dissolve/index.ts";
 
 export type t_hud_frame =
@@ -53,6 +53,8 @@ export type t_hud =
 };
 
 export const HUD_ALIVE_MS = 5000;
+// how long a shown HUD keeps its place while its server starts
+export const HUD_GRACE_MS = 10000;
 
 // the player-bar button's icon: bars of a meter
 const ICON = "<svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" "
@@ -82,14 +84,16 @@ export function hud_make(breaker: t_breaker, world: t_hud_world,
 {
 	const view = world.view;
 	let shown = world.load_shown();
-	let offline = true;
+	// a shown HUD is in the layout from the start: its server starts with
+	// Spotify, and a pane popping in later would move every other one
+	let offline = !shown;
+	let grace: t_handle | null = null;
 	let collapsed = !shown;
 	let probing = false;
 	let alive_at = 0;
 	let frame: t_hud_frame | null = null;
 
-	// no server, no pane: it stays out of the layout until a probe finds one
-	view.set_class("offline", true);
+	view.set_class("offline", offline);
 
 	const set_offline = (v: boolean): void =>
 	{
@@ -119,6 +123,24 @@ export function hud_make(breaker: t_breaker, world: t_hud_world,
 		frame = null;
 	};
 
+	const end_grace = (): void =>
+	{
+		if (grace !== null)
+			breaker.cancel(grace);
+		grace = null;
+	};
+
+	// no server by then, no pane: it leaves the layout until a probe finds one
+	if (shown)
+	{
+		grace = breaker.later("hud-grace", () =>
+		{
+			grace = null;
+			if (!frame)
+				set_offline(true);
+		}, HUD_GRACE_MS);
+	}
+
 	// the iframe is the HUD itself; it exists only while the pane is shown,
 	// so hiding it stops the capture. Reachability first: a dead server
 	// gets a hint, not an error page
@@ -132,12 +154,14 @@ export function hud_make(breaker: t_breaker, world: t_hud_world,
 			await world.probe();
 			if (shown && !frame)
 				frame = view.open_frame();
+			end_grace();
 			set_offline(false);
 		}
 		catch
 		{
 			drop_frame();
-			set_offline(true);
+			if (grace === null)
+				set_offline(true);
 		}
 		finally
 		{

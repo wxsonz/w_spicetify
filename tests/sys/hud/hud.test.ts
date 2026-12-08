@@ -1,4 +1,4 @@
-// tests for sys/hud, one per contract behaviour (B1..B7), on a fake view,
+// tests for sys/hud, one per contract behaviour (B1..B8), on a fake view,
 // button and server, and a dissolver on a fake breaker world (PROOF-9)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -114,7 +114,6 @@ function key(target: EventTarget, k: string, mods = { ctrl: true, alt: true })
 test("B1 connect: only once, opens when the server answers", async () =>
 {
 	const r = rig();
-	assert.ok(r.cls.has("offline"), "offline until a probe answers");
 	r.server.hold = true;
 	r.hud.start();
 	r.hud.start();
@@ -125,7 +124,6 @@ test("B1 connect: only once, opens when the server answers", async () =>
 	await settle();
 	assert.equal(r.frames_open(), 1);
 	assert.ok(!r.cls.has("offline"));
-	assert.ok(r.log.includes("layout"));
 	r.hud.start();
 	await settle();
 	assert.equal(r.log.filter((l) => l === "probe").length, 1,
@@ -139,6 +137,7 @@ test("B1 connect: server down means offline, no iframe", async () =>
 	r.hud.start();
 	await settle();
 	assert.equal(r.frames_open(), 0);
+	r.f.fire_all();
 	assert.ok(r.cls.has("offline"));
 	const hidden = rig(false);
 	hidden.hud.start();
@@ -239,7 +238,6 @@ test("B4 with no button the key still works", () =>
 test("B5 is_up and block_pointer", async () =>
 {
 	const r = rig();
-	assert.equal(r.hud.is_up(), false, "offline at first");
 	r.hud.block_pointer(true);
 	assert.ok(!r.log.some((l) => l.startsWith("pointer")), "no iframe");
 	r.hud.start();
@@ -272,4 +270,52 @@ test("B7 the HUD URL: http(s) kept, anything else the fallback", () =>
 	for (const bad of [null, "", "not a url", "javascript:alert(1)",
 		"file:///etc/passwd", "/relative"])
 		assert.equal(hud_url_checked(bad, fb), fb, String(bad));
+});
+
+test("B8 shown, slow server: in the layout from the start", async () =>
+{
+	const r = rig();
+	assert.equal(r.hud.is_up(), true);
+	assert.ok(!r.cls.has("offline") && !r.cls.has("collapsed"));
+	assert.deepEqual([...r.f.jobs.values()].map((j) => j.ms), [10000]);
+	r.server.up = false;
+	r.hud.start();
+	await settle();
+	r.hud.tick();
+	await settle();
+	assert.equal(r.hud.is_up(), true, "a failed probe in the grace");
+	r.server.up = true;
+	r.hud.tick();
+	await settle();
+	assert.equal(r.frames_open(), 1);
+	assert.equal(r.f.jobs.size, 0, "the grace is over once online");
+	assert.ok(!r.log.includes("layout"), "nothing moved");
+});
+
+test("B8 shown, no server: out after the grace", async () =>
+{
+	const r = rig();
+	r.server.up = false;
+	r.hud.start();
+	await settle();
+	r.f.fire_all();
+	assert.equal(r.hud.is_up(), false);
+	assert.ok(r.cls.has("offline"));
+	assert.ok(r.log.includes("layout"));
+	r.server.up = true;
+	r.hud.tick();
+	await settle();
+	assert.equal(r.hud.is_up(), true, "a later answer brings it back");
+});
+
+test("B8 hidden: never in", async () =>
+{
+	const r = rig(false);
+	assert.equal(r.hud.is_up(), false);
+	assert.ok(r.cls.has("offline"));
+	assert.equal(r.f.jobs.size, 0);
+	r.hud.start();
+	r.hud.tick();
+	await settle();
+	assert.equal(r.hud.is_up(), false);
 });
