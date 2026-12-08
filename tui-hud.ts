@@ -5,7 +5,7 @@
 // Colours: huewire's (--spice-*), plus its 16 ANSI colours read from the audio-hud server (/theme).
 // Safe to evaluate again (node dev.mjs): it removes its previous instance first.
 import {
-  AREA, LEAVES, NUM, LAYOUT_DEFAULT, layout_is_leaf, layout_valid, layout_prune, layout_moved,
+  AREA, LEAVES, NUM, LAYOUT_DEFAULT, layout_valid, layout_prune, layout_moved,
   layout_compile, layout_grid_area, layout_takeover,
 } from "./core/layout/index.ts";
 import { dither_css } from "./core/dither/index.ts";
@@ -1248,7 +1248,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   //   Ctrl+Alt+0           back to the default layout
   // the tree, its checks and moves: core/layout (old names kept until the style pass)
   const DEFAULT_LAYOUT = LAYOUT_DEFAULT;
-  const isLeaf = layout_is_leaf, prune = layout_prune, validLayout = layout_valid, moved = layout_moved;
+  const prune = layout_prune, validLayout = layout_valid, moved = layout_moved;
   const hudUp = () => !pane.classList.contains("collapsed") && !pane.classList.contains("offline");
   let layout = (() => { try { const l = JSON.parse(localStorage.getItem(`${ID}:layout`) ?? "null"); return validLayout(l) ? l : DEFAULT_LAYOUT; } catch { return DEFAULT_LAYOUT; } })();
   const isDefault = () => JSON.stringify(layout) === JSON.stringify(DEFAULT_LAYOUT);

@@ -32,7 +32,7 @@ Differences from the book:
 - `core/images/`: a Spotify thumbnail URL → the same picture at 640 px
 - `tests/`: mirrors `core/`
 - `tools/pin.mjs`: what the loaded extension sets in Spotify, as text (PROOF-3)
-- `tools/check/`: `contract_doc`, `no_cross`, `no_world`, run by `make check`
+- `tools/check/`: `contract_doc`, `no_cross`, `no_world`, `style`, run by `make check`
 
 ## Rules here
 - Spotify's DOM is React's: restyle and tag, never move or rebuild its nodes.
