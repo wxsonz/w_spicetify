@@ -48,7 +48,7 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
 - **sys/dissolve** (E1): `live` now lives inside the value `dissolver` (dis-run
   section); `dissolve` is its `play`, used by hud, frames and layout as before. The
   tail's `dispose` calls `dissolver.dispose()`. `reduced` (the reduced-motion query)
-  stays in the wiring: hover reads it too.
+  stays in the wiring for it (sys/hover's browser world asks the same query itself).
 - **sys/hud** (E2, the hud + toggle + dock sections): `pane`, `frame`, `shown`,
   `offline`, `probing`, `aliveAt`, `button` (and `msg`) now live inside the value
   `hud`, one writer, so `button` is no longer written by two sections. Others reach it
@@ -58,6 +58,13 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
   `hud.tick()`, the tail's `dispose` `hud.dispose()`, and `window.__tuiHud.show` is
   `hud.show`. `dock` stays in the wiring for its grid tag (the structure tags are not
   the HUD's job) and calls `hud.dock()`. `HUD_URL` is checked where it is read.
+
+- **sys/hover** (E3): `cands`, `kills`, `sheetsDone`, `probeDirty`, `probeAt`, `disKey`,
+  `hostSel`, `sheetsTimer`, `probeTimer`, `chain`, `leaving`, and the owned `dis` sheet
+  and `headMo` now live inside the value `hover`. The scan calls `hover.probe_soon()`,
+  the history listener `hover.navigated()` (it used to write `cands` and `probeDirty`),
+  the tail's `dispose` `hover.dispose()`. `stats.hoverRules` / `stats.kills` are still
+  the wiring's, written by the callback it gives `hover_browser_world`.
 
 ## Shared state
 
@@ -75,16 +82,6 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
 | `rampSet` | `Set<Element>` | – | entity 698, 710, 755 | entity 747, 750 | the same pieces, iterable |
 | `tagged` | `Set<Element>` | – | entity 761–769; tail 1808 (clear) | tail 1807 | elements given structure attributes (`data-tui-grid` …) |
 | `pending`, `scanTimer` | `Set<Node>`, timer id | – | entity 772–786 | entity | roots queued for the next scan, and its timer |
-| `cands` | `Map<key, {inSel, outSel, host, target, decl, kinds, state, nested, el0}>` | – | hover 839, 877, entries in `probeHover` / `applyDis`; tail 1781 (`state` "no" → "" on navigation) | hover 872, 922, 935; tail 1781 | hover rules of Spotify's that we copy to dissolve |
-| `kills` | `Set<selector>` | – | hover 840, 888 | hover 938 | hover rules to switch off (bumps, highlights) |
-| `sheetsDone` | `WeakSet<CSSStyleSheet>` | – | hover 841, 903, 905 | hover 902 | stylesheets already walked |
-| `probeDirty` | `boolean` | – | hover 911, 918, 920; tail 1781 | hover 972 | hover candidates must be probed again |
-| `probeAt` | `number` | ms (`performance.now`) | hover 918, 920 | hover 972 | when they were last probed |
-| `disKey` | `string` | – | hover 933, 940 | hover 939 | key of the last dissolve sheet written |
-| `hostSel` | `string` (selector) | – | hover 956, 963 | hover 990, 995 | hosts whose hover dissolves |
-| `sheetsTimer`, `probeTimer` | timer id | – | hover 964–965, 972–973 | – | pending walks / probes |
-| `chain` | `Element[]` | – | hover 978, 993 | hover 988, 991 | hovered hosts, innermost first |
-| `leaving` | `Map<Element, timer id>` | – | hover 979, 980, 985 | hover 992; tail 1798 (via `unleave`) | hosts dissolving out after the pointer left |
 | `npvWas`, `npvCovered` | `boolean`, `t_leaf[]` | – | frames 1123 (declared); layout 1324, 1330 | frames 1130; layout 1323, 1326 | the expanded view was up at the last layout, and the panes it covered |
 | `frames` | `Map<pane def, {host, frame, t, f, tv, fv}>` | – | frames 1128, 1135, 1147 | frames 1134, 1138; tail 1805 | each pane's frame element and its last texts |
 | `footRaf` | rAF id | – | frames 1157–1158 | – | pending footer update |
@@ -113,15 +110,12 @@ Owned nodes and observers that one section makes and others use (created once; o
 | `style` | look 578 | tail 1810 |
 | `styleMo` | gradients 607 | entity 758; tail 1791 |
 | `rootEl`, `mo` | entity 787–788 | tail 1781 (rescan root), 1791 |
-| `dis`, `headMo` | hover 959, 966 | tail 1791, 1810 |
 | `barMo` | frames 1169 | tail 1791 |
 | `layStyle`, `cinemaMo`, `handleBox`, `libBar`, `handleRo`, `vmeters`, `dropEl` | layout | tail 1810, 1814 |
 
 TWO WRITERS: `seen`: gradients, entity, tail (history listener)
 TWO WRITERS: `info`: gradients, entity
 TWO WRITERS: `curBg`: gradients, entity
-TWO WRITERS: `cands`: hover, tail (history listener resets `state`)
-TWO WRITERS: `probeDirty`: hover, tail (history listener)
 TWO WRITERS: `tintEl`, `tintMissAt`: frames, tail (history listener)
 TWO WRITERS: `npvWas`, `npvCovered`: frames (declaration only), layout
 TWO WRITERS: `stats`: gradients, entity, hover, frames (each its own keys)

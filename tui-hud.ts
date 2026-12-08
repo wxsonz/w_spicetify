@@ -16,6 +16,7 @@ import { images_big_src } from "./core/images/index.ts";
 import { breaker_make, breaker_browser_world } from "./sys/breaker/index.ts";
 import { palette_make } from "./sys/palette/index.ts";
 import { dissolve_make } from "./sys/dissolve/index.ts";
+import { hover_make, hover_browser_world } from "./sys/hover/index.ts";
 import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts";
 
 (async function tuiHud() {
@@ -759,7 +760,7 @@ ${dissolveCss}`;
       for (const el of n.querySelectorAll(SCAN)) if (!el.closest('[role="row"]')) classify(el);
     }
     entityRamp();
-    probeSoon();
+    hover.probe_soon();
   });
   // elements only: a Text node swap (our own pane footers, every second and every scrolled frame) is not news
   const queueScan = (n) => { if (n.nodeType !== 1) return; pending.add(n); if (!scanTimer) scanTimer = later("scan", flush, 250); };
@@ -778,196 +779,8 @@ ${dissolveCss}`;
   }, DIS_MS);
   const dissolve = dissolver.play;
   // ---------- hover → dissolve, for everything ----------
-  // Spotify's hover rules are read from its own stylesheets (hashed class names are used live, never stored): every
-  // :hover / :focus-within rule that REVEALS something (opacity, visibility, display, width) becomes "play tui-dissolve-in
-  // when it shows", and the host's [data-tui-leave] (one delegated pointer listener) holds the target while
-  // tui-dissolve-out plays. A target counts only if a probe finds it really hidden at rest. Hover scale / rotate bumps
-  // are removed: no motion but dissolves.
-  // Hover HIGHLIGHTS (rows, cards, list items, menu items, library items, Home's shortcut tiles): one colour, the
-  // selection colour, switched at once. A dithered dissolve here was measured as the theme's main hover cost (a keyframe
-  // animation on a background restyles and repaints on the main thread every frame; a sweep down a list keeps 2-3 rows
-  // animating): style 1.6 s vs 0.3 s and 9-16 vs 2 frames over 33 ms per 3 s sweep (design/perf-handoff.md).
-  const HL_HOSTS = [
-    '[data-testid="tracklist-row"]', ".main-trackList-trackListRow", '[data-encore-id="card"]', ".main-card-card",
-    '[data-encore-id="listRow"]', '[role="menuitem"]', '#global-nav-bar #search-dropdown [role="option"]',
-    '#Desktop_LeftSidebar_Id [role="row"][aria-setsize]', ".view-homeShortcutsGrid-shortcut",
-  ];
-  // what the sheet walker cannot see: hosts that are not the hovered element's ancestor in the rule (:has), and things
-  // Spotify reveals from script. [selector, declarations that show it]
-  const HAND = [
-    ['[data-npv-root]:is(:hover, :focus-within) button[aria-label="Hide Now Playing view"]', "opacity: 1"],
-    ['[data-npv-root]:is(:hover, :focus-within) button[aria-label="Copy link to Song"]', "opacity: 1"],
-    ['[data-encore-id="listRow"]:hover button[aria-label="More"]', "opacity: 1"],
-    ['.main-trackList-trackListHeader:hover button[aria-label="Change visible columns"]', "opacity: 1"],
-    [".main-trackList-trackListRow:hover:not(.main-trackList-disabled) .main-trackList-rowImagePlayButton", "opacity: 1"],
-    [".main-card-cardContainer:hover .main-card-PlayButtonContainer", "opacity: 1; transform: translateY(0)"],
-    [".view-homeShortcutsGrid-shortcut:hover .view-homeShortcutsGrid-PlayButtonContainer", "opacity: 1"],
-  ];
-  const BUMP_KILL = '[data-encore-id^="button"]:is(:hover, :active), .main-entityHeader-imageContainer:is(:hover, :active)';
-  const NO_ON = ':not([aria-checked="true"])';
-  const PSEUDO = /:is\(\s*(?::hover|:focus-within|\[data-hovered(?:="true")?\])(?:\s*,\s*(?::hover|:focus-within|\[data-hovered(?:="true")?\]))*\s*\)|:hover|:focus-within|\[data-hovered(?:="true")?\]/g;
-  const strip = (x) => x.replace(PSEUDO, "");
-  const REST = /:(?:hover|active|focus-visible|focus-within|focus)(?![-\w])|:has\(|::/;
-  const splitTop = (str) => { const out = []; let d = 0, cur = ""; for (const ch of str) { if (ch === "(" || ch === "[") d++; else if (ch === ")" || ch === "]") d--; if (ch === "," && d === 0) { out.push(cur.trim()); cur = ""; } else cur += ch; } if (cur.trim()) out.push(cur.trim()); return out; };
-  const okSel = (x) => { try { return CSS.supports(`selector(${x})`); } catch { return false; } };
-  const cands = new Map(); // "host rest" → { inSel, outSel, host, target, decl, kinds, state: "" | "yes" | "no" }
-  const kills = new Set();
-  const sheetsDone = new WeakSet();
-  const COPY = ["opacity", "visibility", "display", "transform", "translate", "scale", "width", "max-width", "margin-inline-start", "margin-inline-end", "margin-left", "margin-right", "position"];
-  const revealKinds = (st) => {
-    const k = new Set();
-    if (st.opacity !== "" && parseFloat(st.opacity) >= 0.99) k.add("o");
-    if (st.visibility === "visible") k.add("v");
-    if (st.display && st.display !== "none" && st.display !== "contents") k.add("d");
-    for (const w of [st.width, st.maxWidth]) if (w && w !== "auto" && !/^0(?![.\d])/.test(w) && w !== "none") k.add("w");
-    return k;
-  };
-  const isBump = (st) => {
-    const t = st.transform;
-    if (t && /scale|rotate/.test(t) && !/translate|matrix/.test(t) && !/^scale\(\s*1\s*\)$/.test(t.trim())) return true;
-    for (const v of [st.scale, st.rotate]) if (v && v !== "none" && v !== "1") return true;
-    return false;
-  };
-  function addCand(part, st, kinds) {
-    PSEUDO.lastIndex = 0;
-    let m, last = null;
-    while ((m = PSEUDO.exec(part))) last = m;
-    if (!last) return;
-    let before = part.slice(0, last.index), after = part.slice(last.index + last[0].length);
-    // the pseudo may sit mid-compound (.row:hover:not(.x) .btn): the rest of that compound belongs to the host
-    let d = 0, i = 0;
-    for (; i < after.length; i++) { const ch = after[i]; if (ch === "(" || ch === "[") d++; else if (ch === ")" || ch === "]") d--; else if (d === 0 && /[\s>+~]/.test(ch)) break; }
-    if (i >= after.length || !before.trim()) return;
-    before += after.slice(0, i); after = after.slice(i);
-    const host = strip(before).trim(), rest = strip(after);
-    if (REST.test(host + rest)) return;
-    if (/os-scrollbar|progress-bar|progressBar/i.test(host + rest)) return; // scrollbars and the meters are not hover reveals (the theme draws them itself)
-    const key = `${host}|${rest}`;
-    if (cands.has(key)) return;
-    const inSel = `${part}${NO_ON}`, outSel = `${host}[data-tui-leave]${rest}${NO_ON}`, target = host + rest;
-    if (!okSel(inSel) || !okSel(outSel) || !okSel(host) || !okSel(target)) return;
-    let decl = "";
-    for (const p of COPY) { const v = st.getPropertyValue(p); if (v) decl += `${p}: ${v} !important; `; }
-    cands.set(key, { inSel, outSel, host, target, decl, kinds, state: "" });
-  }
-  function walkRules(rules) {
-    for (const r of rules) {
-      if (r.selectorText !== undefined) {
-        const sel = r.selectorText;
-        if (!/:hover|:focus-within|:active|data-hovered/.test(sel)) continue;
-        const st = r.style, kinds = revealKinds(st), bump = !kinds.size && isBump(st);
-        if (!kinds.size && !bump) continue;
-        for (const part of splitTop(sel)) {
-          if (part.includes("::") || part.includes(":has(")) continue;
-          if (bump) { if (/:hover|:active|data-hovered/.test(part) && okSel(part)) kills.add(part); continue; }
-          if (/:hover|:focus-within|data-hovered/.test(part)) addCand(part, st, kinds);
-        }
-        continue;
-      }
-      if (!r.cssRules) continue;
-      if (r.media && !matchMedia(r.media.mediaText).matches) continue;
-      if (window.CSSSupportsRule && r instanceof CSSSupportsRule && !CSS.supports(r.conditionText)) continue;
-      if (window.CSSContainerRule && r instanceof CSSContainerRule) continue;
-      walkRules(r.cssRules);
-    }
-  }
-  function walkSheets() {
-    for (const sh of document.styleSheets) {
-      if (sheetsDone.has(sh) || sh.ownerNode?.id?.startsWith(ID)) continue;
-      let rules; try { rules = sh.cssRules; } catch { sheetsDone.add(sh); continue; } // cross-origin
-      if (!rules) continue;
-      sheetsDone.add(sh);
-      try { walkRules(rules); } catch { /* a sheet we cannot read */ }
-    }
-    for (const [sel, decl] of HAND) {
-      addCand(sel, { getPropertyValue: (p) => (decl.match(new RegExp(`(?:^|;)\\s*${p}\\s*:\\s*([^;]+)`)) ?? [])[1] ?? "" }, new Set(["o"]));
-    }
-    probeDirty = true;
-  }
-  // really hidden at rest? (one computed-style look at what the selector matches now; nothing matching = not known yet)
-  const hiddenNow = (el, kinds) => {
-    const cs = getComputedStyle(el);
-    return parseFloat(cs.opacity) < 0.05 || cs.visibility === "hidden" || cs.display === "none" || (kinds.has("w") && el.offsetWidth === 0);
-  };
-  let probeDirty = true, probeAt = 0;
-  function probeHover() {
-    probeAt = performance.now(); probeDirty = false;
-    let changed = false;
-    for (const c of cands.values()) {
-      if (c.state === "yes" || c.state === "no") continue; // decided; a navigation resets "no" to "" (history listener)
-      let els; try { els = document.querySelectorAll(c.target); } catch { c.state = "no"; continue; }
-      if (!els.length) { c.state = ""; continue; }
-      let hid = false, n = 0;
-      for (const el of els) { if (hiddenNow(el, c.kinds)) { hid = true; break; } if (++n >= 8) break; }
-      c.state = hid ? "yes" : "no";
-      if (hid) { changed = true; for (const el of els) if (hiddenNow(el, c.kinds)) { c.el0 = el; break; } }
-    }
-    if (changed) applyDis();
-  }
-  let disKey = "";
-  function applyDis() {
-    const yes = [...cands.values()].filter((c) => c.state === "yes");
-    // a target inside another target of the same host (play container → its button) is masked with the outer one only
-    for (const c of yes) c.nested = yes.some((o) => o !== c && o.host === c.host && o.el0 && c.el0 && o.el0 !== c.el0 && o.el0.contains(c.el0));
-    const key = `${yes.map((c) => c.inSel + (c.nested ? "n" : "")).join("\n")}|${kills.size}`;
-    if (key === disKey) return;
-    disKey = key;
-    const HLS = HL_HOSTS.map((h) => `${h}:hover`).join(",\n");
-    const MASK = "-webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;";
-    const kill = [...kills, BUMP_KILL].filter(okSel);
-    let out = `/* hover highlights: the selection colour, one for all, switched at once (see HL_HOSTS) */
-${HLS} { background-color: var(--tui-sel) !important; background-image: none !important; }
-/* no hover motion: scale / rotate bumps off */
-${kill.join(",\n")} { transform: none !important; scale: none !important; rotate: none !important; }
-`;
-    out += "@media (prefers-reduced-motion: no-preference) {\n";
-    if (yes.length) {
-      out += `${yes.filter((c) => !c.nested).map((c) => c.inSel).join(",\n") || "#_"} { animation: tui-dissolve-in var(--tui-dis) linear backwards !important; ${MASK} }\n`;
-      for (const c of yes) out += `${c.outSel} { ${c.decl} pointer-events: none !important; ${c.nested ? "" : `animation: tui-dissolve-out var(--tui-dis) linear forwards !important; ${MASK}`} }\n`;
-    }
-    out += "}\n";
-    dis.textContent = out;
-    hostSel = [...new Set(yes.map((c) => c.host))].filter(okSel).join(",") || NONE;
-    stats.hoverRules = yes.length; stats.kills = kill.length;
-  }
-  const dis = document.createElement("style");
-  dis.id = `${ID}-dis`;
-  document.head.appendChild(dis);
-  const NONE = ":not(*)"; // a selector that matches nothing (closest() needs a valid one)
-  let hostSel = NONE;
-  const sheetsSoon = () => { if (!sheetsTimer) sheetsTimer = later("sheets", () => { sheetsTimer = 0; walkSheets(); probeHover(); applyDis(); }, 400); };
-  let sheetsTimer = 0;
-  const headMo = new MutationObserver(guard("headMo", (ms) => {
-    for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && /^(LINK|STYLE)$/.test(n.tagName) && !n.id?.startsWith(ID)) return sheetsSoon();
-  }));
-  headMo.observe(document.head, { childList: true });
-  on(document, "load", (e) => { if (e.target?.tagName === "LINK") sheetsSoon(); }, true);
-  // probing is cheap but not free: only after the page changed (flush / navigation), at most every 1.5 s
-  const probeSoon = () => { if (probeDirty || performance.now() - probeAt > 1500) { if (!probeTimer) probeTimer = later("probe", () => { probeTimer = 0; probeHover(); }, 300); } };
-  let probeTimer = 0;
-  later("walk0", () => { walkSheets(); probeHover(); applyDis(); }, 300);
-  applyDis();
-
-  // keys revealed by hover: remember the hosts just left and keep [data-tui-leave] on them while they dissolve out
-  let chain = []; // hovered hosts, innermost first
-  const leaving = new Map(); // host → timer
-  const unleave = (h) => { cancel(leaving.get(h)); leaving.delete(h); h.removeAttribute("data-tui-leave"); };
-  const leave = (h) => {
-    if (!h.isConnected || reduced.matches) return;
-    unleave(h);
-    h.setAttribute("data-tui-leave", "");
-    leaving.set(h, later("unleave", () => unleave(h), DIS_MS + 20));
-  };
-  const hoverTo = (h) => {
-    if (h === chain[0]) return;
-    const next = [];
-    for (let x = h; x && next.length < 8; x = x.parentElement?.closest(hostSel)) next.push(x);
-    for (const x of chain) if (!next.includes(x)) leave(x);
-    for (const x of next) if (leaving.has(x)) unleave(x);
-    chain = next;
-  };
-  on(document, "pointerover", (e) => { if (!isDead() && e.target instanceof Element) hoverTo(e.target.closest(hostSel)); }, true);
-  on(document.documentElement, "pointerleave", () => { if (!isDead()) hoverTo(null); });
+  // Spotify's own hover reveals dissolve, its highlights are one colour, its hover bumps are off: sys/hover
+  const hover = hover_make(brk, hover_browser_world(ID, (rules, kills) => { stats.hoverRules = rules; stats.kills = kills; }), DIS_MS);
 
   // ---------- the HUD pane ----------
   const grid = () => document.querySelector("#global-nav-bar")?.parentElement;
@@ -1690,29 +1503,28 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
   const PEV = ["onplaypause", "onvolume", "songchange"];
   for (const ev of PEV) { try { Spicetify.Player.addEventListener(ev, syncSoon); } catch { /* gone */ } }
   every("tick", () => { dock(); tagStructure(); applyLayout(); frameAll(); syncBar(); entityRamp(); topBar(); hud.tick(); }, 1000, 20);
-  const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { for (const c of cands.values()) if (c.state === "no") c.state = ""; probeDirty = true; later("h-probe", probeSoon, 900); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { seen = new WeakSet(); queueScan(rootEl); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
+  const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { hover.navigated(); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { seen = new WeakSet(); queueScan(rootEl); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
 
   disposeFn = function dispose() {
       if (brk.is_disposed()) return;
       brk.dispose(); // every interval, timer, frame and listener it started
       palette.dispose();
-      mo.disconnect(); barMo.disconnect(); styleMo.disconnect(); headMo.disconnect();
+      mo.disconnect(); barMo.disconnect(); styleMo.disconnect();
       unlisten?.();
       for (const ev of PEV) { try { Spicetify.Player.removeEventListener(ev, syncSoon); } catch { /* gone */ } }
       document.querySelector(NOW)?.removeAttribute("data-tui-play");
       document.querySelector('[data-testid="volume-bar"]')?.removeAttribute("data-tui-vol");
       dissolver.dispose();
-      for (const h of [...leaving.keys()]) unleave(h);
       barEl?.classList.remove("tui-solid", "tui-leaving", "tui-in", "tui-out");
       barEl?.style.removeProperty("--tui-bar-c");
       barContent?.classList.remove("tui-in", "tui-out");
-      for (const e of document.querySelectorAll("[data-tui-leave]")) e.removeAttribute("data-tui-leave");
+      hover.dispose(); // its sheet, its marks, its head watch
       hud.dispose(); // its button, and the pane off the page
       for (const fr of frames.values()) { fr.frame.remove(); delete fr.host.dataset.tuiPane; }
       for (const el of [...touched]) unput(el);
       for (const e of tagged) for (const a of ["data-tui-grid", "data-tui-thead", "data-tui-sub", "data-tui-area"]) e.removeAttribute(a);
       tagged.clear();
-      style.remove(); dis.remove(); layStyle.remove(); dropEl.remove(); handleBox.remove(); libBar.remove(); handleRo.disconnect(); cinemaMo.disconnect();
+      style.remove(); layStyle.remove(); dropEl.remove(); handleBox.remove(); libBar.remove(); handleRo.disconnect(); cinemaMo.disconnect();
       for (const e of overlays) e.removeAttribute("data-tui-overlay");
       document.querySelectorAll("[data-tui-gone]").forEach((e) => e.removeAttribute("data-tui-gone"));
       for (const e of document.querySelectorAll('[style*="--tui-shelf-k"]')) e.style.removeProperty("--tui-shelf-k");

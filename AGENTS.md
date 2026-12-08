@@ -34,6 +34,7 @@ Differences from the book:
 - `sys/breaker/`: the circuit breaker every observer, timer, frame and listener runs through
 - `sys/palette/`: polls huewire's theme from the HUD server and sets the six accents
 - `sys/dissolve/`: plays the dither dissolve on an element and always takes it off again
+- `sys/hover/`: Spotify's hover reveals dissolve, from the rules in its own stylesheets
 - `sys/hud/`: audio-hud docked as pane [4]: its pane, iframe, player-bar button and Ctrl+Alt+H
 - `shared/spicetify.d.ts`: the `Spicetify` global, typed only as far as `sys/` uses it
 - `tests/`: mirrors `core/` and `sys/` (`tests/sys/fake_world.ts`: the fake breaker world they share)
