@@ -263,6 +263,8 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 			+ `${compiled.template} !important; }\n`;
 		if (!is_plain)
 			css += moved_css(compiled);
+		if (view)
+			css += OPEN_VIEW_CSS;
 
 		/* 4. the collapsed (covers-only) library turns into a sideways shelf
 		   when it lies in a row */
@@ -414,6 +416,16 @@ const MOVED_CSS =
 	+ ":is([data-testid=\"now-playing-bar\"], "
 	+ "[data-tui-overlay][data-tui-pane] > :first-child) { opacity: 1 "
 	+ "!important; visibility: visible !important; }\n";
+
+// the open view is [3]'s frame on a grid child of Spotify's. Spotify draws a
+// 7.5 px black outline round it, over the 8 px gap and so over the labels in
+// the neighbours' borders; and its clip cuts the outer half of its own two
+const OPEN_VIEW_CSS =
+	"[data-tui-grid] > [data-tui-pane=\"3\"], "
+	+ "[data-tui-grid] > [data-tui-pane=\"3\"] > :not(.tui-frame) { outline: 0 "
+	+ "!important; }\n"
+	+ "[data-tui-grid] > [data-tui-pane=\"3\"] { overflow-clip-margin: 6px "
+	+ "!important; }\n";
 
 // the saved tree, checked where it comes in (CODE-6)
 function saved_tree(text: string | null): t_tree

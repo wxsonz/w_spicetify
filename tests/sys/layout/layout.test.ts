@@ -323,3 +323,20 @@ test("B12 only sound sizes under known keys are read", () =>
 			{ w: {}, h: {} });
 	}
 });
+
+test("B13 the open view leaves the border labels whole", () =>
+{
+	for (const opts of [{}, { layout: JSON.stringify(STRIP) }])
+	{
+		const r = rig(opts);
+		r.layout.apply();
+		assert.doesNotMatch(r.sheet(), /outline|clip-margin/);
+		r.npv(true);
+		r.layout.apply();
+		assert.match(r.sheet(), /outline: 0 !important/);
+		assert.match(r.sheet(), /overflow-clip-margin: 6px !important/);
+		r.npv(false);
+		r.layout.apply();
+		assert.doesNotMatch(r.sheet(), /outline|clip-margin/);
+	}
+});

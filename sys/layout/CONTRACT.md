@@ -65,6 +65,9 @@ the observer of `<html>`. On the page: `data-tui-overlay`, `data-tui-gone`,
   `data-tui-orient`, `data-tui-mini`, the three size properties, and stops watching.
 - **B12** Of the saved sizes only finite, positive numbers under a known
   `<pane>:<orient>` key (`orient`: `row` or `col`) are kept; the rest is dropped.
+- **B13** While the expanded view is up (any layout), the sheet takes off Spotify's
+  outline round it and lets its border labels out of its clip (6 px), so no label on a
+  border it shares is covered or cut; closed, the sheet has neither.
 
 ## Rules here
 - Spotify's nodes are tagged, never moved: only the grid template changes.
