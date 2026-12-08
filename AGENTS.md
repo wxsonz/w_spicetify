@@ -10,8 +10,8 @@ Check command: `make check`. One folder's tests: `node --test "tests/<path>/*.te
 Differences from the book:
 - The browser bundle is one file Spotify loads: `build/tui-hud.js`, made by esbuild from
   `tui-hud.ts` (decisions/001).
-- `tui-hud.ts` is still most of the program: folders are being cut out of it, pure ones
-  (`core/`) first; until it is only wiring it is not typechecked (decisions/001).
+- `tui-hud.ts` is the wiring only; it is not typechecked until the style pass
+  (decisions/001).
 - Style is still K&R / 2 spaces / camelCase in `tui-hud.ts`; CODE-10 comes in its own pass.
 
 ## Run and check
@@ -23,7 +23,7 @@ Differences from the book:
 - `./install.sh`: build, link `build/tui-hud.js` into Spicetify, run the HUD server with Spotify
 
 ## Layout (one job per folder; each has a CONTRACT.md and an index.ts)
-- `tui-hud.ts`: the wiring file, and for now still the rest of the program (decisions/001)
+- `tui-hud.ts`: the wiring file (not typechecked yet, decisions/001)
 - `FIELDS.md`: the state in `tui-hud.ts`, who writes and reads it, and the proposed `sys/` cuts
 - `core/layout/`: the split tree of the five panes compiled to one CSS grid, and where
   Spotify's expanded now-playing view goes
@@ -42,6 +42,7 @@ Differences from the book:
 - `sys/meters/`: the seek and volume meters and big cover of a standing player pane, and the
   bar's play and volume tags
 - `sys/layout/`: the saved split tree applied to Spotify's root grid, and the expanded view's cell
+- `sys/arrange/`: the resize handles, title drag-to-dock and move keys, as requests to layout
 - `sys/shelf/`: the library in a row as a scaled shelf: 640 px covers, filter and sort bar
 - `sys/scan/`: tags Spotify's structure, and hands the nodes it adds to the painter in batches
 - `shared/spicetify.d.ts`: the `Spicetify` global, typed only as far as `sys/` uses it

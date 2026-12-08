@@ -112,6 +112,11 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
   `check_npv`, shelf, meters and the handles `host_of`. It is given `grid`, the HUD's
   pane and `is_up`, `footSoon`, `meters.place` + `handlesSoon` (`applied`) and
   `handleRo.observe` (`sized`).
+- **sys/arrange** (Q1): `handleKey`, `handleRaf`, `active` and the owned `handleBox`,
+  `handleRo`, `dropEl` now live inside the value `arrange`. It reads layout's tree, sizes
+  and last grid and asks for changes (`set_tree`, `pin_size`, `drop_size`, `save_sizes`,
+  `apply`). Layout calls `arrange.soon` / `watch`; it calls `shelf.sync` before placing.
+  The wiring holds no state of its own now but `disposeFn` and `stats`.
 
 ## Shared state
 
