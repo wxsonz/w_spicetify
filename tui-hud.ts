@@ -1404,8 +1404,11 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
     if (!k) return;
     shelfEl = c;
     const want = `${Math.round(60 * k)}px`;
+    for (const img of shelfOrig.keys()) if (!img.isConnected) shelfOrig.delete(img); // rows scrolled away: nothing to give back
     for (const img of c.querySelectorAll('[role="row"] img')) {
       const src = img.getAttribute("src") ?? "";
+      // (one tagged by an earlier instance is recorded as it stands: what it had before that is not known)
+      if (!shelfOrig.has(img)) shelfOrig.set(img, { srcset: img.getAttribute("srcset"), sizes: img.getAttribute("sizes") });
       if (img.dataset.tuiSrc === src && img.getAttribute("sizes") === want) continue;
       const id = images_big_src(src); // the 640 px picture: core/images
       if (id) img.setAttribute("srcset", `${id} 640w`);
@@ -1416,6 +1419,7 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
     }
   }
   let shelfEl = null;
+  const shelfOrig = new Map(); // shelf <img> → its own { srcset, sizes } before we first touched it (dispose gives them back)
   // the expanded shelf's header bar: a filter field and a sort key, standing in for Spotify's (folded away in the
   // shelf). The field writes into Spotify's own filter input (native setter + input event, so React sees a user
   // edit); the key shows Spotify's sort label and clicks Spotify's sort button, whose menu opens as usual.
@@ -1810,6 +1814,11 @@ ${kill.join(",\n")} { transform: none !important; scale: none !important; rotate
       style.remove(); dis.remove(); layStyle.remove(); dropEl.remove(); handleBox.remove(); libBar.remove(); handleRo.disconnect(); cinemaMo.disconnect();
       for (const e of overlays) e.removeAttribute("data-tui-overlay");
       document.querySelectorAll("[data-tui-gone]").forEach((e) => e.removeAttribute("data-tui-gone"));
+      for (const e of document.querySelectorAll('[style*="--tui-shelf-k"]')) e.style.removeProperty("--tui-shelf-k");
+      for (const [img, o] of shelfOrig) {
+        for (const a of ["srcset", "sizes"]) { if (o[a] === null) img.removeAttribute(a); else img.setAttribute(a, o[a]); }
+        delete img.dataset.tuiSrc; delete img.dataset.tuiOwnSet;
+      }
       for (const e of oriented) { delete e.dataset.tuiOrient; e.removeAttribute("data-tui-mini"); e.style.removeProperty("--tui-cover"); }
       for (const e of Object.values(vmeters)) e.remove();
       for (const [ev, f] of [["onprogress", vmProgress], ["songchange", vmSong], ["onvolume", vmSong]]) { try { Spicetify.Player.removeEventListener(ev, f); } catch { /* gone */ } }
