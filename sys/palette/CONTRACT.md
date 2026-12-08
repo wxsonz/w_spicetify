@@ -17,6 +17,7 @@ Per poller value (no module state): the last theme text applied (`themeText`).
   - `poll() -> Promise<void>`: fetch the theme once and apply it.
   - `start()`: poll now, then every 3000 ms through the breaker (`every`, limit 20).
   - `dispose()`: stop the tick and remove the six properties.
+- `palette_browser_world() -> t_palette_world`: the real one.
 - `PALETTE_POLL_MS`: 3000.
 
 ## Uses

@@ -78,3 +78,18 @@ export function dissolve_make(breaker: t_breaker, world: t_dissolve_world,
 
 	return { play, end, dispose };
 }
+
+// the real world: the page's motion preference, and a reflow
+export function dissolve_browser_world(): t_dissolve_world
+{
+	const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+
+	return {
+		reduced_motion: () => reduced.matches,
+		restart: (el) =>
+		{
+			const element: unknown = el;
+			void (element as HTMLElement).offsetWidth;
+		},
+	};
+}

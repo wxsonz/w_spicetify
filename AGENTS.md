@@ -32,6 +32,7 @@ Differences from the book:
 - `core/palette/`: huewire's theme text → the six ANSI accent colours
 - `core/images/`: a Spotify thumbnail URL → the same picture at 640 px
 - `core/sheet/`: the one stylesheet as text, and the icon table (CSS past 80 columns: decisions/002)
+- `sys/sheet/`: puts the stylesheet on the page: measures the glyphs, reads the saved sizes
 - `sys/breaker/`: the circuit breaker every observer, timer, frame and listener runs through
 - `sys/palette/`: polls huewire's theme from the HUD server and sets the six accents
 - `sys/dissolve/`: plays the dither dissolve on an element and always takes it off again

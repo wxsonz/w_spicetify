@@ -20,6 +20,7 @@ Per value (no module state): the dissolves playing, each element's timer and cla
     `duration_ms + DISSOLVE_MARGIN_MS`, then off, then `after`. `null` is ignored.
   - `end(el)`: take a playing dissolve off now (its `after` doesn't run).
   - `dispose()`: end every dissolve playing.
+- `dissolve_browser_world() -> t_dissolve_world`: the real one.
 - `DISSOLVE_MARGIN_MS`: 20.
 
 ## Uses

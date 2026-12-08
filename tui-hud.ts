@@ -4,10 +4,10 @@
 // video) stay sharp, just framed. audio-hud is docked as pane [4] above the player bar.
 // Colours: huewire's (--spice-*), plus its 16 ANSI colours read from the audio-hud server (/theme).
 // Safe to evaluate again (node dev.mjs): it removes its previous instance first.
-import { sheet_css, sheet_glyphs, sheet_glyph_key } from "./core/sheet/index.ts";
+import { sheet_make, sheet_browser_world } from "./sys/sheet/index.ts";
 import { breaker_make, breaker_browser_world } from "./sys/breaker/index.ts";
-import { palette_make } from "./sys/palette/index.ts";
-import { dissolve_make } from "./sys/dissolve/index.ts";
+import { palette_make, palette_browser_world } from "./sys/palette/index.ts";
+import { dissolve_make, dissolve_browser_world } from "./sys/dissolve/index.ts";
 import { paint_make, paint_browser_world } from "./sys/paint/index.ts";
 import { hover_make, hover_browser_world } from "./sys/hover/index.ts";
 import { frames_make, frames_browser_world } from "./sys/frames/index.ts";
@@ -37,50 +37,14 @@ import { arrange_make, arrange_browser_world } from "./sys/arrange/index.ts";
 
   // one dither dot = 2 device pixels, so it stays crisp (the patterns: core/dither)
   const P = Math.max(1, Math.round(2 * devicePixelRatio)) / devicePixelRatio;
-  // ---------- the stylesheet: its text is core/sheet; here, what it needs measured or read ----------
-  // The Nerd Font's glyphs are not centred in their advance box or in the line box (their ink hangs right / sits high), so
-  // each icon is shifted by what its own ink says: horizontally ink centre vs advance centre, vertically ink centre vs the
-  // middle of the line box (line-height 1, ascent / descent rounded the way layout does). Measured with canvas at 16x.
-  const LINE_FIX = 0.55; // px: what the model above misses (measured on screen, see the pixel checks)
-  const glyphShift = (cp, px) => {
-    let out = "0 0";
-    try {
-      const ctx = document.createElement("canvas").getContext("2d");
-      const fam = '"JetBrainsMono Nerd Font", "JetBrainsMono NF", "Symbols Nerd Font", "JetBrainsMono Nerd Font Mono", "JetBrainsMono NFM", "JetBrains Mono", ui-monospace, monospace'; // = --tui-icon (the stylesheet is not in yet)
-      const ch = String.fromCodePoint(cp), K = 16;
-      ctx.font = `400 ${px}px ${fam}`;
-      const m0 = ctx.measureText(ch), A = Math.round(m0.fontBoundingBoxAscent), D = Math.round(m0.fontBoundingBoxDescent);
-      ctx.font = `400 ${px * K}px ${fam}`;
-      const m = ctx.measureText(ch);
-      if (m.actualBoundingBoxRight + m.actualBoundingBoxLeft > 0) {
-        const inkX = (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2 / K, adv = m0.width / 2;
-        const base = (px - (A + D)) / 2 + A, inkY = base + (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2 / K;
-        out = `${+(adv - inkX).toFixed(2)}px ${+(px / 2 - inkY + LINE_FIX).toFixed(2)}px`;
-      }
-    } catch { /* keep no shift */ }
-    return out;
-  };
   const DIS_MS = 180; // the dissolve's length, also sys/dissolve's and sys/hover's
   const NOW = '[data-testid="now-playing-bar"]';
-  const css = sheet_css({
-    id: ID, dot_px: P, dissolve_ms: DIS_MS,
-    hud_h_px: Number(localStorage.getItem(`${ID}:h`)) || 200,
-    hud_w_px: Number(localStorage.getItem(`${ID}:w`)) || 420,
-    player_w_px: Number(localStorage.getItem(`${ID}:pw`)) || 380,
-    shifts: new Map(sheet_glyphs().map((g) => [sheet_glyph_key(g.codepoint, g.size_px), glyphShift(g.codepoint, g.size_px)])),
-  });
-  const style = document.createElement("style");
-  style.id = `${ID}-css`;
-  style.textContent = css;
-  document.head.appendChild(style);
+  // the main stylesheet (its text: core/sheet), glyphs measured and saved sizes read: sys/sheet
+  const sheet = sheet_make(brk, sheet_browser_world(ID), { id: ID, dot_px: P, dissolve_ms: DIS_MS });
 
   // ---------- ANSI palette from huewire (via the HUD server, which already serves it to the HUD) ----------
   // polled every 3 s from the first run on, through the breaker: sys/palette (its dispose takes the six accents off)
-  const palette = palette_make(brk, {
-    fetch_text: async (url) => (await fetch(url, { cache: "no-store" })).text(),
-    is_dark: () => matchMedia("(prefers-color-scheme: dark)").matches,
-    style: document.documentElement.style,
-  }, new URL("/theme", HUD_URL).href);
+  const palette = palette_make(brk, palette_browser_world(), new URL("/theme", HUD_URL).href);
 
   // ---------- gradients → dither, and the entity pages' one ramp ----------
   // sys/paint (the stylesheet above applies what it sets). The counters are the wiring's (window.__tuiHud.stats).
@@ -95,11 +59,7 @@ import { arrange_make, arrange_browser_world } from "./sys/arrange/index.ts";
   // ---------- dissolve runtime: classes that play the animation, always taken off again ----------
   // sys/dissolve: dir "in" | "out"; extra = classes kept for the duration; after() runs when the dissolve is over (at
   // once if motion is reduced). Old local names kept until the style pass.
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const dissolver = dissolve_make(brk, {
-    reduced_motion: () => reduced.matches,
-    restart: (el) => { void el.offsetWidth; }, // restart the animation if one was cut short
-  }, DIS_MS);
+  const dissolver = dissolve_make(brk, dissolve_browser_world(), DIS_MS);
   const dissolve = dissolver.play;
   // ---------- hover → dissolve, for everything ----------
   // Spotify's own hover reveals dissolve, its highlights are one colour, its hover bumps are off: sys/hover
@@ -172,7 +132,7 @@ import { arrange_make, arrange_browser_world } from "./sys/arrange/index.ts";
       frames.dispose(); // every frame and pane number, the bar's band, the page tint
       paint.dispose(); // its dithers and their watcher
       scan.dispose(); // its observer and its structure tags
-      style.remove();
+      sheet.dispose();
       arrange.dispose(); // its handles, drop target and size watch, and a drag in progress
       shelf.dispose(); // its bar, its scale, the pictures' own srcset / sizes
       layout.dispose(); // its sheet, its tags, the sizes a resize set

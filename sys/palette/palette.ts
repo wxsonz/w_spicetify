@@ -79,3 +79,14 @@ export function palette_make(breaker: t_breaker, world: t_palette_world,
 
 	return { poll, start, dispose };
 }
+
+// the real world: the page's fetch, colour scheme and root style
+export function palette_browser_world(): t_palette_world
+{
+	return {
+		fetch_text: async (url) =>
+			(await fetch(url, { cache: "no-store" })).text(),
+		is_dark: () => matchMedia("(prefers-color-scheme: dark)").matches,
+		style: document.documentElement.style,
+	};
+}
