@@ -3,6 +3,21 @@
 
 declare namespace Spicetify
 {
+	namespace Player
+	{
+		const data:
+		{
+			item?: { metadata?: { image_xlarge_url?: string } };
+		} | undefined;
+		function getDuration(): number;
+		function getProgress(): number;
+		function getVolume(): number;
+		function setVolume(volume: number): void;
+		function seek(ms: number): void;
+		function addEventListener(type: string, fn: () => void): void;
+		function removeEventListener(type: string, fn: () => void): void;
+	}
+
 	namespace Playbar
 	{
 		class Button

@@ -18,6 +18,7 @@ import { breaker_make, breaker_browser_world } from "./sys/breaker/index.ts";
 import { palette_make } from "./sys/palette/index.ts";
 import { dissolve_make } from "./sys/dissolve/index.ts";
 import { hover_make, hover_browser_world } from "./sys/hover/index.ts";
+import { meters_make, meters_browser_world } from "./sys/meters/index.ts";
 import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts";
 
 (async function tuiHud() {
@@ -594,7 +595,7 @@ import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts
       if (lib.hasAttribute("data-tui-mini") !== mini) lib.toggleAttribute("data-tui-mini", mini);
       oriented.add(lib);
     }
-    vmPlace(); coverSync();
+    meters.place();
     const key = css + JSON.stringify(attrs);
     handlesSoon();
     if (key === layKey) return;
@@ -828,76 +829,9 @@ import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts
   on(window, "resize", handlesSoon);
 
   // ---- [5] standing as a column: two vertical meters (ours: Spotify's bars only know horizontal), and the cover at full size ----
-  const vmeters = Object.fromEntries(["prog", "vol"].map((k) => {
-    const e = document.createElement("div");
-    e.className = `tui-vm ${k}`;
-    e.innerHTML = `<span class="a"></span><div class="m" title="${k === "prog" ? "seek" : "volume (wheel: ±5)"}"><i></i></div><span class="b"></span>`;
-    return [k, e];
-  }));
-  let vmHost = null, dragFrac = null;
-  function vmPlace() {
-    const h = hostOf("player");
-    if (h && (vmHost !== h || !vmeters.prog.isConnected)) { vmHost = h; h.append(vmeters.prog, vmeters.vol); }
-    vmSync();
-  }
+  // the two meters, the cover and the bar's play / volume tags: sys/meters. It is given [5]'s element by the layout.
+  const meters = meters_make(brk, meters_browser_world(() => hostOf("player"), NOW));
   const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
-  const setF = (el, f) => { const v = Math.max(0, Math.min(1, f)).toFixed(4); if (el.style.getPropertyValue("--f") !== v) el.style.setProperty("--f", v); };
-  function vmSync() {
-    if (vmHost?.dataset.tuiOrient !== "col") return;
-    let d = 0, p = 0, v = 0;
-    try { d = Spicetify.Player.getDuration(); p = Spicetify.Player.getProgress(); v = Spicetify.Player.getVolume() ?? 0; } catch { return; }
-    const f = dragFrac ?? (d > 0 ? p / d : 0);
-    setF(vmeters.prog.querySelector("i"), f);
-    setText(vmeters.prog.querySelector(".a"), `[${mmss(dragFrac != null ? f * d : p)}]`);
-    setText(vmeters.prog.querySelector(".b"), `[${mmss(d)}]`);
-    setF(vmeters.vol.querySelector("i"), v);
-    setText(vmeters.vol.querySelector(".a"), "vol");
-    setText(vmeters.vol.querySelector(".b"), String(Math.round(v * 100)));
-  }
-  // the bar's cover is a 64 px thumbnail: big, it would blur, so the column shows the 640 px one (CSS content on the img)
-  function coverSync() {
-    const h = hostOf("player");
-    if (!h) return;
-    let u = "";
-    try { u = Spicetify.Player.data?.item?.metadata?.image_xlarge_url ?? ""; } catch { /* not loaded yet */ }
-    const id = u.match(/^spotify:image:([0-9a-f]+)$/)?.[1];
-    const v = id ? `url("https://i.scdn.co/image/${id}")` : "";
-    if (h.style.getPropertyValue("--tui-cover") !== v) { if (v) h.style.setProperty("--tui-cover", v); else h.style.removeProperty("--tui-cover"); }
-  }
-  for (const [k, el] of Object.entries(vmeters)) {
-    const m = el.querySelector(".m");
-    const frac = (e) => { const r = m.getBoundingClientRect(), f = (e.clientY - r.top) / r.height; return Math.max(0, Math.min(1, k === "vol" ? 1 - f : f)); };
-    // volume follows the pointer; a seek happens once, on release (the meter shows where it will land meanwhile)
-    const apply = (f, done) => {
-      try {
-        if (k === "vol") Spicetify.Player.setVolume(f);
-        else if (done) Spicetify.Player.seek(Math.round(f * Spicetify.Player.getDuration()));
-      } catch { /* player not ready */ }
-      if (k === "prog") dragFrac = done ? null : f;
-      vmSync();
-    };
-    on(m, "pointerdown", (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      m.setPointerCapture(e.pointerId);
-      apply(frac(e), false);
-      const mv = (ev) => apply(frac(ev), false);
-      const end = (ev, ok) => {
-        m.removeEventListener("pointermove", mv); m.removeEventListener("pointerup", up); m.removeEventListener("pointercancel", cancel);
-        if (ok) apply(frac(ev), true); else { dragFrac = null; vmSync(); }
-      };
-      const up = (ev) => end(ev, true), cancel = (ev) => end(ev, false);
-      m.addEventListener("pointermove", mv); m.addEventListener("pointerup", up); m.addEventListener("pointercancel", cancel);
-    });
-    if (k === "vol") on(m, "wheel", (e) => {
-      e.preventDefault();
-      try { Spicetify.Player.setVolume(Math.max(0, Math.min(1, (Spicetify.Player.getVolume() ?? 0) - Math.sign(e.deltaY) * 0.05))); } catch { /* not ready */ }
-      vmSync();
-    }, { passive: false });
-  }
-  const vmProgress = guard("vmProgress", () => vmSync(), 200);
-  const vmSong = guard("vmSong", () => { coverSync(); vmSync(); }, 50);
-  try { Spicetify.Player.addEventListener("onprogress", vmProgress); Spicetify.Player.addEventListener("songchange", vmSong); Spicetify.Player.addEventListener("onvolume", vmSong); } catch { /* old Spicetify: the tick still updates */ }
 
   // ---- direct manipulation: drag a title ----
   let active = "main"; // the pane the keys act on: the last one pointed at or focused
@@ -1008,21 +942,7 @@ import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts
   frameAll();
   hud.start();
   palette.start();
-  // mirror play state and volume onto the bar, for the glyph before the title and the number by the volume meter
-  const syncBar = () => {
-    const bar = document.querySelector(NOW);
-    if (!bar) return;
-    const pp = bar.querySelector('[data-testid="control-button-playpause"]')?.getAttribute("aria-label") ?? "";
-    const playing = /^pause/i.test(pp) ? "1" : "0";
-    if (pp && bar.dataset.tuiPlay !== playing) bar.dataset.tuiPlay = playing;
-    const vb = bar.querySelector('[data-testid="volume-bar"]');
-    let vol; try { vol = String(Math.round((Spicetify.Player.getVolume() ?? 0) * 100)); } catch { return; }
-    if (vb && vb.dataset.tuiVol !== vol) vb.dataset.tuiVol = vol;
-  };
-  const syncSoon = () => later("sync", syncBar, 50);
-  const PEV = ["onplaypause", "onvolume", "songchange"];
-  for (const ev of PEV) { try { Spicetify.Player.addEventListener(ev, syncSoon); } catch { /* gone */ } }
-  every("tick", () => { dock(); tagStructure(); applyLayout(); frameAll(); syncBar(); entityRamp(); topBar(); hud.tick(); }, 1000, 20);
+  every("tick", () => { dock(); tagStructure(); applyLayout(); frameAll(); meters.sync_bar(); entityRamp(); topBar(); hud.tick(); }, 1000, 20);
   const unlisten = Spicetify.Platform.History?.listen?.(guard("history", () => { hover.navigated(); tintEl = null; tintMissAt = -1e9; later("h-frames", frameAll, 400); later("h-scan", () => { seen = new WeakSet(); queueScan(rootEl); }, 600); later("h-bar", () => { entityRamp(); topBar(); }, 700); }));
 
   disposeFn = function dispose() {
@@ -1031,9 +951,7 @@ import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts
       palette.dispose();
       mo.disconnect(); barMo.disconnect(); styleMo.disconnect();
       unlisten?.();
-      for (const ev of PEV) { try { Spicetify.Player.removeEventListener(ev, syncSoon); } catch { /* gone */ } }
-      document.querySelector(NOW)?.removeAttribute("data-tui-play");
-      document.querySelector('[data-testid="volume-bar"]')?.removeAttribute("data-tui-vol");
+      meters.dispose(); // both meters, the cover, the bar's tags, its player listeners
       dissolver.dispose();
       barEl?.classList.remove("tui-solid", "tui-leaving", "tui-in", "tui-out");
       barEl?.style.removeProperty("--tui-bar-c");
@@ -1052,9 +970,7 @@ import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts
         for (const a of ["srcset", "sizes"]) { if (o[a] === null) img.removeAttribute(a); else img.setAttribute(a, o[a]); }
         delete img.dataset.tuiSrc; delete img.dataset.tuiOwnSet;
       }
-      for (const e of oriented) { delete e.dataset.tuiOrient; e.removeAttribute("data-tui-mini"); e.style.removeProperty("--tui-cover"); }
-      for (const e of Object.values(vmeters)) e.remove();
-      for (const [ev, f] of [["onprogress", vmProgress], ["songchange", vmSong], ["onvolume", vmSong]]) { try { Spicetify.Player.removeEventListener(ev, f); } catch { /* gone */ } }
+      for (const e of oriented) { delete e.dataset.tuiOrient; e.removeAttribute("data-tui-mini"); }
       for (const k of ["--tui-page", "--tui-page-dark"]) document.querySelector("#main-view")?.style.removeProperty(k);
       document.querySelector("#main-view")?.removeAttribute("data-tui-photo");
       for (const k of ["--tui-hud-h", "--tui-hud-w", "--tui-player-w"]) document.documentElement.style.removeProperty(k);
