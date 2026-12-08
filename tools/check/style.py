@@ -54,6 +54,39 @@ def count_params(raw: str) -> int:
     return count
 
 
+def regex_can_start(text: str, i: int) -> bool:
+    """A `/` at i starts a regex literal when what comes before it can't end a value:
+    an operator, an opening bracket, a comma, or `return` (else it is a division)."""
+    before = text[:i].rstrip()
+    if not before:
+        return True
+    if re.search(r"\breturn$", before):
+        return True
+    return before[-1] in "=(,:;!&|?{}[+-*%<>~^"
+
+
+def regex_end(text: str, i: int) -> int:
+    """The offset just after the regex literal (and its flags) starting at i."""
+    j = i + 1
+    in_class = False
+    while j < len(text) and text[j] != "\n":
+        c = text[j]
+        if c == "\\":
+            j += 2
+            continue
+        if c == "[":
+            in_class = True
+        elif c == "]":
+            in_class = False
+        elif c == "/" and not in_class:
+            j += 1
+            while j < len(text) and text[j].isalpha():
+                j += 1
+            return j
+        j += 1
+    return j
+
+
 def strip_noise(text: str) -> str:
     """Blank out comments and string / template contents, keeping offsets and newlines."""
     out = []
@@ -71,6 +104,10 @@ def strip_noise(text: str) -> str:
             j = text.find("*/", i + 2)
             j = n if j < 0 else j + 2
             out.append(re.sub(r"[^\n]", " ", text[i:j]))
+            i = j
+        elif ch == "/" and regex_can_start(text, i):
+            j = regex_end(text, i)
+            out.append("/" + re.sub(r"[^\n]", " ", text[i + 1:j - 1]) + "/")
             i = j
         elif ch in "\"'`":
             j = i + 1

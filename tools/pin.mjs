@@ -1,5 +1,6 @@
 // Pin what the loaded extension produces in the running Spotify (PROOF-3), as plain text on stdout:
-// every stylesheet it owns, every data-tui-* attribute it sets (and on what), its CSS variables, and what is left
+// every stylesheet it owns, every data-tui-* attribute it sets (and on what), its CSS variables (on <html>, and
+// inline on any element), and what is left
 // after `dispose`. Run before and after a change that should not change output; diff the two files.
 //   node tools/pin.mjs > before.txt          (Spotify must run with --remote-debugging-port=9223)
 // Time-varying values (pane status lines, the progress meters, the player's live colours) are left out.
@@ -41,6 +42,15 @@ const SNAP = `(() => {
 	out.push(...attrs.map((a) => "attr " + a));
 	const vars = [...document.documentElement.style].filter((k) => k.startsWith("--tui")).sort();
 	out.push(...vars.map((k) => "var " + k + " " + document.documentElement.style.getPropertyValue(k)));
+	// inline --tui-* properties on other elements: the dither colours and images (gradients, the page ramp)
+	const inl = [];
+	for (const e of document.querySelectorAll("[style*='--tui']")) {
+		if (e === document.documentElement) continue;
+		for (const k of [...e.style].filter((k) => k.startsWith("--tui")).sort())
+			inl.push(name(e) + " " + k + " " + e.style.getPropertyValue(k).slice(0, 200));
+	}
+	inl.sort();
+	out.push(...inl.map((l) => "inline " + l));
 	const own = [...document.querySelectorAll("[class*=tui-]")].map((e) => name(e)).sort();
 	out.push(...own.map((k) => "class " + k));
 	return out.join("\\n");

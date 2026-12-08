@@ -9,6 +9,9 @@ import {
   layout_compile, layout_grid_area, layout_takeover,
 } from "./core/layout/index.ts";
 import { dither_css } from "./core/dither/index.ts";
+import {
+  colour_parse, colour_over, colour_css, colour_first_gradient, colour_gradient_ends, colour_ramp,
+} from "./core/colour/index.ts";
 
 (async function tuiHud() {
   const ID = "tui-hud";
@@ -595,22 +598,8 @@ ${dissolveCss}`;
 
   // ---------- gradients → dither: find them by computed style (Spotify's class names are hashed) ----------
   let seen = new WeakSet();
-  const COLOR = /rgba?\([^)]*\)/g;
-  const rgba = (c) => { if (Array.isArray(c)) return c.length > 3 ? c : [...c, 1]; // (curBg holds strings and, for a header fill, [r,g,b,a])
-    const p = (c.match(/rgba?\(([^)]*)\)/)?.[1] ?? "").split(/[\s,/]+/).filter(Boolean).map(Number); return [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0, p.length > 3 ? p[3] : 1]; };
-  const over = (t, b) => { // t composited over b, both [r,g,b,a]
-    const a = t[3] + b[3] * (1 - t[3]);
-    if (a < 1e-3) return [0, 0, 0, 0];
-    return [0, 1, 2].map((i) => (t[i] * t[3] + b[i] * b[3] * (1 - t[3])) / a).concat(a);
-  };
-  const cssColor = ([r, g, b, a]) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${+a.toFixed(3)})`;
-  const firstGradient = (bi) => { // the text of the first linear-gradient(...) (parentheses balanced)
-    const i = bi.indexOf("linear-gradient(");
-    if (i < 0) return "";
-    let d = 0;
-    for (let j = i + 15; j < bi.length; j++) { if (bi[j] === "(") d++; else if (bi[j] === ")" && --d === 0) return bi.slice(i, j + 1); }
-    return "";
-  };
+  // colours and gradients: core/colour (old names kept until the style pass)
+  const rgba = colour_parse, over = colour_over, cssColor = colour_css, firstGradient = colour_first_gradient;
   // The dither lives in custom properties that a stylesheet rule applies (see css): React rewrites an element's
   // inline background-color when Spotify recolours the page (Home follows the hovered shortcut), which would replace
   // inline declarations of ours, but it leaves custom properties alone.
@@ -657,10 +646,8 @@ ${dissolveCss}`;
   function recolour(el, f) {
     const ov = ramps.get(el);
     if (ov) return put2(el, f, "fade", cssColor(ov.top), cssColor(ov.bot)); // a piece of the entity ramp: its colours are ours
-    const base = rgba(el.style.backgroundColor);
-    const top = over(f.c0, base), bot = over(f.c1, base);
-    if (top[3] >= bot[3]) put2(el, f, "fade", cssColor(top), cssColor(bot));
-    else put2(el, f, "rise", cssColor(bot), cssColor(top));
+    const r = colour_ramp(f.c0, f.c1, rgba(el.style.backgroundColor));
+    put2(el, f, r.kind, r.dot, r.bg);
   }
   const unput = (el) => {
     el.style.removeProperty("--tui-dimg");
@@ -688,22 +675,20 @@ ${dissolveCss}`;
     if (photo) return done(photo[0]); // overlay off, the picture stays sharp
     // the shade laid over a header photo (artist pages): off too; the text gets its own box instead (css)
     if (el.parentElement?.querySelector(':scope > [data-testid="background-image"]')) return done("none");
-    const g = firstGradient(bi), cols = g.match(COLOR) ?? [];
-    const vertical = !/linear-gradient\((?:in \w+,\s*)?(to (?!bottom)|\d)/.test(g) || /180deg/.test(g);
-    if (cols.length < 2 || !vertical || el.getBoundingClientRect().height < 32) return done("none");
-    const top = over(rgba(cols[0]), base), bot = over(rgba(cols[cols.length - 1]), base);
+    const ends = colour_gradient_ends(firstGradient(bi)); // top-to-bottom, two stops or more
+    if (!ends || el.getBoundingClientRect().height < 32) return done("none");
+    const ramp = colour_ramp(ends[0], ends[1], base);
     // a positioned element without a ::before of its own can draw the dither from a pseudo-element (two colours + a
     // shared mask); a static one (its pseudo would sit in the wrong box) or one using ::before keeps the inline SVG
     const pe = cs.position !== "static" && ["none", "normal"].includes(getComputedStyle(el, "::before").content);
     if (pe) {
-      const f = { c0: rgba(cols[0]), c1: rgba(cols[cols.length - 1]), inline: !!el.style.backgroundColor, kind: "", dot: "", bg: "" };
+      const f = { c0: ends[0], c1: ends[1], inline: !!el.style.backgroundColor, kind: "", dot: "", bg: "" };
       info.set(el, f);
       el.style.removeProperty("--tui-dimg");
-      return recolour2(el, f, top, bot);
+      return put2(el, f, ramp.kind, ramp.dot, ramp.bg);
     }
-    return top[3] >= bot[3] ? done(dither("fade", cssColor(top)), cssColor(bot)) : done(dither("rise", cssColor(bot)), cssColor(top));
+    return done(dither(ramp.kind, ramp.dot), ramp.bg);
   }
-  const recolour2 = (el, f, top, bot) => top[3] >= bot[3] ? put2(el, f, "fade", cssColor(top), cssColor(bot)) : put2(el, f, "rise", cssColor(bot), cssColor(top));
   // ---------- entity pages: one long Bayer ramp from the header's colour to the page ----------
   // Spotify draws the header as a fill (+ lighting / dark overlay layers) and, right under it, a second layer (the action
   // bar band) that fades to the page: two dithers with a seam and a colour step between them. Here the pair is found

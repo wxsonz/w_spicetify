@@ -18,7 +18,8 @@ Differences from the book:
 - `node dev.mjs`: build, then hot-load into the running Spotify (DevTools port 9223)
 - `make check`: typecheck, build, tests, shape checks (`tools/check/`)
 - `make pin > a.txt` before and after a change that should not change output, then
-  `diff`: every stylesheet, `data-tui-*` attribute and `--tui-*` variable it sets (PROOF-3)
+  `diff`: every stylesheet, `data-tui-*` attribute and `--tui-*` variable it sets, on
+  `<html>` and inline on any element (PROOF-3)
 - `./install.sh`: build, link `build/tui-hud.js` into Spicetify, run the HUD server with Spotify
 
 ## Layout (one job per folder; each has a CONTRACT.md and an index.ts)
@@ -26,6 +27,7 @@ Differences from the book:
 - `core/layout/`: the split tree of the five panes compiled to one CSS grid, and where
   Spotify's expanded now-playing view goes
 - `core/dither/`: 8×8 Bayer ordered dither as CSS image text (the dot size is an input)
+- `core/colour/`: CSS colours read, mixed and written; a gradient as a two-colour dither choice
 - `tests/`: mirrors `core/`
 - `tools/pin.mjs`: what the loaded extension sets in Spotify, as text (PROOF-3)
 - `tools/check/`: `contract_doc`, `no_cross`, `no_world`, run by `make check`
