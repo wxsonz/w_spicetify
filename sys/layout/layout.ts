@@ -424,6 +424,8 @@ const MOVED_CSS =
 	+ "min-height: 0 !important; contain: size; overflow: clip !important; "
 	+ "transform: none !important; translate: none !important; transition: "
 	+ "none !important; }\n"
+	// the lyrics screen's own two labels, outside its clip
+	+ "[data-tui-overlay=\"main\"] { overflow-clip-margin: 6px !important; }\n"
 	+ "[data-tui-grid]:has(> [data-tui-overlay][data-tui-pane]) > "
 	+ ":is(#global-nav-bar, [data-tui-pane]:not([data-tui-gone])),\n"
 	+ "[data-tui-grid]:has(> [data-tui-overlay][data-tui-pane]) "

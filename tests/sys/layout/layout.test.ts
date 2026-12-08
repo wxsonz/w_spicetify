@@ -330,14 +330,16 @@ test("B13 the open view leaves the border labels whole", () =>
 	{
 		const r = rig(opts);
 		r.layout.apply();
-		assert.doesNotMatch(r.sheet(), /outline|clip-margin/);
+		assert.doesNotMatch(r.sheet(),
+			/outline: 0|pane="3"\] \{ overflow-clip/);
 		r.npv(true);
 		r.layout.apply();
 		assert.match(r.sheet(), /outline: 0 !important/);
 		assert.match(r.sheet(), /overflow-clip-margin: 6px !important/);
 		r.npv(false);
 		r.layout.apply();
-		assert.doesNotMatch(r.sheet(), /outline|clip-margin/);
+		assert.doesNotMatch(r.sheet(),
+			/outline: 0|pane="3"\] \{ overflow-clip/);
 	}
 });
 
@@ -372,4 +374,15 @@ test("B13 on the default the covered panes' frames are hidden", () =>
 	r.npv(true);
 	r.layout.apply();
 	assert.doesNotMatch(r.sheet(), hidden);
+});
+
+test("B13 off the default the lyrics screen's labels are not clipped", () =>
+{
+	const rule = /overlay="main"\] \{ overflow-clip-margin: 6px !important/;
+	const r = rig({ layout: JSON.stringify(STRIP) });
+	r.layout.apply();
+	assert.match(r.sheet(), rule);
+	const d = rig();
+	d.layout.apply();
+	assert.doesNotMatch(d.sheet(), rule);
 });

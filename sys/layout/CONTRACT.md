@@ -68,10 +68,9 @@ the observer of `<html>`. On the page: `data-tui-overlay`, `data-tui-gone`,
 - **B12** Of the saved sizes only finite, positive numbers under a known
   `<pane>:<orient>` key (`orient`: `row` or `col`) are kept; the rest is dropped.
 - **B13** While the expanded view is up (any layout), the sheet takes off Spotify's
-  outline round it and lets its border labels out of its clip (6 px), so no label on a
-  border it shares is covered or cut; closed, the sheet has neither. On the default, where
-  the covered panes are not marked gone, it also hides their frames (their labels would
-  show above the view).
+  outline round it and lets its border labels out of its clip (6 px); on the default it
+  also hides the covered panes' frames. Closed, none of that. Off the default the lyrics
+  screen (`data-tui-overlay="main"`) always lets its labels out of its clip the same way.
 
 ## Rules here
 - Spotify's nodes are tagged, never moved: only the grid template changes.
