@@ -65,6 +65,20 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
   the history listener `hover.navigated()` (it used to write `cands` and `probeDirty`),
   the tail's `dispose` `hover.dispose()`. `stats.hoverRules` / `stats.kills` are still
   the wiring's, written by the callback it gives `hover_browser_world`.
+- **core/sheet** (G, the icons + dissolve keyframes + look sections): the stylesheet
+  text is `sheet_css(inputs)`, no state. The wiring measures each glyph once
+  (`glyphShift` over `sheet_glyphs()`, so `shiftCache` is gone), reads the three saved
+  sizes, and still makes and removes the `style` element.
+- **sys/meters** (I): `vmeters`, `vmHost`, `dragFrac` now live inside the value
+  `meters`. It is given [5]'s element by the wiring (`hostOf("player")`) and reads its
+  `data-tui-orient`; layout calls `meters.place()`, the tick `meters.sync_bar()`, the
+  tail's `dispose` `meters.dispose()` (which now takes `--tui-cover` off, not the
+  `oriented` loop). `setText` stays in the wiring for the library bar.
+- **sys/shelf** (H, the shelf and library bar of the layout section): `shelfEl`,
+  `shelfOrig`, and the owned `libBar` now live inside the value `shelf`. `placeHandles`
+  calls `shelf.sync()` (was `shelfSync`), the tail's `dispose` `shelf.dispose()`. It is
+  given `hostOf("lib")` and `handlesSoon` as functions; it reads `data-tui-orient` and
+  `data-tui-mini`, which layout still writes. `setText` stays for the meters.
 
 - **sys/paint** (F, the gradients + entity sections): `seen`, `touched`, `info`,
   `curBg`, `redo`, `redoRaf`, `ramps`, `rampSet` and `styleMo` now live inside the value
@@ -81,6 +95,14 @@ blanked, so CSS selectors such as `button[...]` don't count), then checked by ha
 |---|---|---|---|---|---|
 | `dithers` | `Map<"fill\|kind", css>` | – | dither 58, 62 | dither 63 | memo of `dither_css` |
 | `shiftCache` | `Map` | px | icons 112, 131 | icons 115 | memo of each glyph's centring shift |
+| `seen` | `WeakSet<Element>` | – | gradients 599, 665; entity 709, 756; tail 1781 (new set on navigation) | gradients 664 | elements already classified |
+| `touched` | `Set<Element>` | – | gradients 605, 629, 640, 655 | gradients 608, 667; tail 1806 | elements carrying our dither properties (and watched by `styleMo`) |
+| `info` | `WeakMap<Element, {c0, c1, inline, kind, dot, bg}>` | – | gradients 622, 631, 656, 685; entity 709 | gradients 615; entity 708 | a gradient's two ends and what was last written, for the fast recolour |
+| `curBg` | `WeakMap<Element, css>` | – | gradients 623, 631, 638; entity 746 | frames 1176 | the fill we last put on an element (what its computed colour now reads) |
+| `redo` | `Set<Element>` | – | gradients 608, 612, 624 | gradients 611 | elements whose inline style Spotify rewrote, to redo next frame |
+| `redoRaf` | rAF id | – | gradients 611, 612, 625 | – | the pending redo frame (0: none) |
+| `ramps` | `WeakMap<Element, {top, bot}>` | `t_rgba` | entity 697, 710, 755 | gradients 646, 663 | pieces of the entity ramp, whose colours entity owns |
+| `rampSet` | `Set<Element>` | – | entity 698, 710, 755 | entity 747, 750 | the same pieces, iterable |
 | `tagged` | `Set<Element>` | – | entity 761–769; tail 1808 (clear) | tail 1807 | elements given structure attributes (`data-tui-grid` …) |
 | `pending`, `scanTimer` | `Set<Node>`, timer id | – | entity 772–786 | entity | roots queued for the next scan, and its timer |
 | `npvWas`, `npvCovered` | `boolean`, `t_leaf[]` | – | frames 1123 (declared); layout 1324, 1330 | frames 1130; layout 1323, 1326 | the expanded view was up at the last layout, and the panes it covered |
@@ -111,7 +133,8 @@ Owned nodes and observers that one section makes and others use (created once; o
 | `style` | look 578 | tail 1810 |
 | `rootEl`, `mo` | entity 787–788 | tail 1781 (rescan root), 1791 |
 | `barMo` | frames 1169 | tail 1791 |
-| `layStyle`, `cinemaMo`, `handleBox`, `libBar`, `handleRo`, `vmeters`, `dropEl` | layout | tail 1810, 1814 |
+| `layStyle`, `cinemaMo`, `handleBox`, `libBar`, `handleRo`, `dropEl` | layout | tail 1810, 1814 |
+| `layStyle`, `cinemaMo`, `handleBox`, `handleRo`, `vmeters`, `dropEl` | layout | tail 1810, 1814 |
 
 TWO WRITERS: `tintEl`, `tintMissAt`: frames, tail (history listener)
 TWO WRITERS: `npvWas`, `npvCovered`: frames (declaration only), layout
@@ -169,5 +192,4 @@ request, not a write into someone else's state).
 as `window.__tuiHud.stats`. What then stays in `tui-hud.ts` is the wiring: the
 intervals, the history listener calling each `*_navigated()`, the first run, and the
 `dispose` that calls each folder's. The stylesheet text (dissolve, look, icons) is
-pure given `dither` and `glyphShift`, so it is a candidate for `core/` rather than
-`sys/`: its own task.
+pure and is `core/sheet` (task G).
