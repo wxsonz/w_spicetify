@@ -324,7 +324,7 @@ function layout_overlap(a: t_rect, b: t_rect): boolean
 }
 
 // the expanded now-playing view is [3] grown to the biggest rectangle of whole
-// panes that holds it and leaves the player (the controls) out
+// panes that holds it and leaves the player (the controls) and the HUD out
 export function layout_takeover(c: t_compiled): t_takeover | null
 {
 	const right = c.boxes.right;
@@ -339,8 +339,9 @@ export function layout_takeover(c: t_compiled): t_takeover | null
 		return null;
 	best = { box: right, covers: ["right"] };
 
-	/* 2. every set of panes with right and without the player ... */
-	const others = ks.filter((k) => k !== "right" && k !== "player");
+	/* 2. every set of panes with right, without player and HUD ... */
+	const others = ks.filter((k) =>
+		k !== "right" && k !== "player" && k !== "hud");
 	for (let m = 0; m < 1 << others.length; m++)
 	{
 		const set: t_leaf[] =
@@ -366,4 +367,16 @@ export function layout_takeover(c: t_compiled): t_takeover | null
 		}
 	}
 	return best;
+}
+
+// stage mode, while that view is up: the HUD docked as a strip on top of the
+// player, so the view never has to hide it
+export function layout_staged(tree: t_tree): t_tree
+{
+	const ks = layout_leaves(tree);
+
+	// layout_moved would put a pruned HUD back in
+	if (!ks.includes("hud") || !ks.includes("player"))
+		return tree;
+	return layout_moved(tree, "hud", "player", "t");
 }

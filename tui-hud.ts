@@ -6,7 +6,7 @@
 // Safe to evaluate again (node dev.mjs): it removes its previous instance first.
 import {
   AREA, LEAVES, NUM, LAYOUT_DEFAULT, layout_valid, layout_prune, layout_moved,
-  layout_compile, layout_grid_area, layout_takeover,
+  layout_compile, layout_grid_area, layout_takeover, layout_staged,
 } from "./core/layout/index.ts";
 import { dither_css } from "./core/dither/index.ts";
 import { sheet_css, sheet_glyphs, sheet_glyph_key } from "./core/sheet/index.ts";
@@ -213,8 +213,11 @@ import { scan_make, scan_browser_world } from "./sys/scan/index.ts";
     const g = grid();
     if (!g || !g.hasAttribute("data-tui-grid")) return;
     const keep = (k) => k === "hud" ? pane.parentElement === g && hudUp() : !!hostOf(k);
-    const tree = prune(layout, keep);
-    if (!tree) return;
+    const pruned = prune(layout, keep);
+    if (!pruned) return;
+    // stage mode: while the expanded view is up, the HUD is a strip on the player. Computed, never stored.
+    const npvEl = npvTakeover();
+    const tree = npvEl ? layout_staged(pruned) : pruned;
     // boxes, tracks, cells and the grid-template text: core/layout
     const compiled = layout_compile(tree, sizes);
     const box = compiled.boxes, ks = Object.keys(box), colT = compiled.cols, rowT = compiled.rows;
@@ -230,7 +233,7 @@ import { scan_make, scan_browser_world } from "./sys/scan/index.ts";
     const gridArea = (b) => layout_grid_area(compiled, b);
     const take = layout_takeover(compiled);
     const npvBox = take?.box, npvCovers = take?.covers ?? ["right"];
-    const npvEl = npvTakeover(), npvUp = !def && !!npvEl;
+    const npvUp = !def && !!npvEl;
     if (!!npvEl !== npvWas) { // it came or went: dissolve it in, or what it uncovers; and give it its frame
       npvWas = !!npvEl;
       if (npvEl) dissolve(npvEl, "in");

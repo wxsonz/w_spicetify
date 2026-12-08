@@ -1,9 +1,9 @@
-// tests for core/layout, one per contract behaviour (B1..B8)
+// tests for core/layout, one per contract behaviour (B1..B9)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
 	LAYOUT_DEFAULT, layout_valid, layout_prune, layout_moved, layout_compile,
-	layout_takeover, layout_grid_area,
+	layout_takeover, layout_grid_area, layout_staged,
 } from "../../../core/layout/index.ts";
 import type { t_tree, t_sizes } from "../../../core/layout/index.ts";
 
@@ -109,12 +109,35 @@ test("B8 the expanded view: biggest whole-pane rectangle with right", () =>
 		layout_takeover(layout_compile(t, NO_SIZES))?.covers.sort();
 	const def = layout_compile(LAYOUT_DEFAULT, NO_SIZES);
 	const no_right = layout_prune(LAYOUT_DEFAULT, (k) => k !== "right");
-	assert.deepEqual(covers(LAYOUT_DEFAULT), ["hud", "lib", "main", "right"]);
+	assert.deepEqual(covers(LAYOUT_DEFAULT), ["lib", "main", "right"]);
 	assert.equal(layout_grid_area(def, layout_takeover(def)!.box),
-		"3 / 1 / 5 / 4");
-	assert.deepEqual(covers(LEFT_COLUMN), ["hud", "lib", "right"]);
-	assert.deepEqual(covers(OWNER), ["hud", "lib", "main", "right"]);
+		"3 / 1 / 4 / 4");
+	assert.deepEqual(covers(LEFT_COLUMN), ["right"]);
+	assert.deepEqual(covers(OWNER), ["right"]);
 	assert.deepEqual(covers(STACKED), ["main", "right"]);
 	assert.equal(
 		layout_takeover(layout_compile(no_right as t_tree, NO_SIZES)), null);
+});
+
+test("B9 staged: the HUD is a strip on the player, never covered", () =>
+{
+	const covers = (t: t_tree): string[] | undefined =>
+		layout_takeover(layout_compile(layout_staged(t), NO_SIZES))
+			?.covers.sort();
+	const no_hud = layout_prune(OWNER, (k) => k !== "hud") as t_tree;
+	const no_player = layout_prune(OWNER, (k) => k !== "player") as t_tree;
+	// the player standing as a column on the left
+	const player_column =
+		h("player", v("lib", h("main", h("hud", "right"))));
+
+	assert.deepEqual(layout_staged(OWNER),
+		v(v("lib", h("main", "right")), v("hud", "player")));
+	assert.deepEqual(covers(OWNER), ["lib", "main", "right"]);
+	assert.deepEqual(layout_staged(LAYOUT_DEFAULT), LAYOUT_DEFAULT);
+	assert.deepEqual(layout_staged(player_column),
+		h(v("hud", "player"), v("lib", h("main", "right"))));
+	assert.deepEqual(covers(player_column), ["lib", "main", "right"]);
+	assert.equal(layout_staged(no_hud), no_hud);
+	assert.equal(layout_staged(no_player), no_player);
+	assert.deepEqual(covers(no_hud), ["lib", "main", "right"]);
 });

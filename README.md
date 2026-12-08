@@ -64,8 +64,10 @@ rules it follows: [AGENTS.md](AGENTS.md), [decisions/](decisions/).
       opens Spotify's sort menu); each item is a card, cover over name and description. Spotify's full-window
       library (`⤢`) cannot lie in a strip: in a row its key is hidden and the library is kept at sidebar size.
   - Spotify's takeovers stay panes, placed from the current layout. The expanded now-playing view (`⤢` in `[3]`, or
-    the lyrics card's full-screen key) is `[3]` grown: `[3]`'s cell joined with `[2]`'s when the two form a rectangle
-    nothing else cuts into, else `[3]`'s cell alone; the panes it covers are hidden while it is up, the rest stay.
+    the lyrics card's full-screen key) is `[3]` grown to the biggest rectangle of whole panes that leaves the
+    player and the HUD out; the panes it covers are hidden while it is up, the rest stay. The HUD is never hidden:
+    while the view is up it moves to a strip on top of the player (your saved layout is untouched, and is back when
+    the view closes).
     It follows Spotify's state on `<html>` (`data-cinema-npv-*`). Spotify's slide (View Transitions) is off: the view
     dissolves in, and on the way out the panes under it dissolve back. The lyrics screen takes `[2]`'s cell. The nav,
     the player bar and the view's header no longer fade out when the mouse rests.
