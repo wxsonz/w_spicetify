@@ -24,6 +24,7 @@ Differences from the book:
 
 ## Layout (one job per folder; each has a CONTRACT.md and an index.ts)
 - `tui-hud.ts`: the wiring file, and for now still the rest of the program (decisions/001)
+- `FIELDS.md`: the state in `tui-hud.ts`, who writes and reads it, and the proposed `sys/` cuts
 - `core/layout/`: the split tree of the five panes compiled to one CSS grid, and where
   Spotify's expanded now-playing view goes
 - `core/dither/`: 8×8 Bayer ordered dither as CSS image text (the dot size is an input)
