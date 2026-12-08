@@ -1,4 +1,4 @@
-.PHONY: check build typecheck test check-shape pin
+.PHONY: check build typecheck test check-shape pin install
 
 # everything; nothing is done while it fails (PROOF-1)
 check: typecheck build test check-shape
@@ -22,3 +22,8 @@ check-shape:
 # what the loaded extension produces in the running Spotify (PROOF-3); diff two of these
 pin:
 	@node tools/pin.mjs
+
+# what Spotify loads at startup: Spicetify keeps its own copy of the bundle, so a
+# build reaches the next restart only through this (no restart now)
+install: check
+	spicetify -q refresh -e -n

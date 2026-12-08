@@ -22,7 +22,7 @@ fi
 [[ -x $hud/audio-hud ]] || { echo "audio-hud not found at $hud (set AUDIO_HUD)"; exit 1; }
 
 # 1. the extension: built from tui-hud.ts (decisions/001) and linked, so a rebuild goes live on the next apply
-#    (node dev.mjs builds and loads it without one)
+#    (node dev.mjs builds and loads it without one; `make install` copies a new build in without a restart)
 (cd "$here" && npm ci --silent && npm run -s build -- --log-level=warning)
 mkdir -p "$ext"
 ln -sfn "$here/build/tui-hud.js" "$ext/tui-hud.js"

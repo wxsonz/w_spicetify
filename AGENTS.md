@@ -17,6 +17,9 @@ Differences from the book:
 - `make pin > a.txt` before and after a change that should not change output, then
   `diff`: every stylesheet, `data-tui-*` attribute and `--tui-*` variable it sets, on
   `<html>` and inline on any element, and the shelf pictures' `srcset` / `sizes` (PROOF-3)
+- `make install`: check, then copy the bundle into Spotify (`spicetify refresh -e -n`, no
+  restart). Spotify starts from that copy, not from `build/`: skip this and the next
+  restart runs an old version
 - `./install.sh`: build, link `build/tui-hud.js` into Spicetify, run the HUD server with Spotify
 
 ## Layout (one job per folder; each has a CONTRACT.md and an index.ts)
