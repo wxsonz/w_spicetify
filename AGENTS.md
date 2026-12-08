@@ -28,6 +28,7 @@ Differences from the book:
   Spotify's expanded now-playing view goes
 - `core/dither/`: 8×8 Bayer ordered dither as CSS image text (the dot size is an input)
 - `core/colour/`: CSS colours read, mixed and written; a gradient as a two-colour dither choice
+- `core/palette/`: huewire's theme text → the six ANSI accent colours
 - `tests/`: mirrors `core/`
 - `tools/pin.mjs`: what the loaded extension sets in Spotify, as text (PROOF-3)
 - `tools/check/`: `contract_doc`, `no_cross`, `no_world`, run by `make check`

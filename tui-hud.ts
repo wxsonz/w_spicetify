@@ -12,6 +12,7 @@ import { dither_css } from "./core/dither/index.ts";
 import {
   colour_parse, colour_over, colour_css, colour_first_gradient, colour_gradient_ends, colour_ramp,
 } from "./core/colour/index.ts";
+import { palette_from_theme } from "./core/palette/index.ts";
 
 (async function tuiHud() {
   const ID = "tui-hud";
@@ -585,14 +586,11 @@ ${dissolveCss}`;
       const txt = await (await fetch(new URL("/theme", HUD_URL), { cache: "no-store" })).text();
       if (txt === themeText) return;
       themeText = txt;
-      const s = JSON.parse(txt)?.ghostty?.schemes;
-      const g = s && (s.single ?? (matchMedia("(prefers-color-scheme: dark)").matches ? s.dark : s.light) ?? Object.values(s)[0]);
-      const a = g?.ansi;
-      if (!Array.isArray(a) || a.length < 8) return;
+      // the six accents of the scheme in use: core/palette
+      const pal = palette_from_theme(txt, matchMedia("(prefers-color-scheme: dark)").matches);
+      if (!pal) return;
       const root = document.documentElement.style;
-      // the bright half where the theme has one: it reads better as text on the background
-      const pick = (n) => a[n + 8] || a[n];
-      for (const [k, n] of [["red", 1], ["green", 2], ["yellow", 3], ["blue", 4], ["magenta", 5], ["cyan", 6]]) root.setProperty(`--tui-${k}`, pick(n));
+      for (const [k, c] of Object.entries(pal)) root.setProperty(`--tui-${k}`, c);
     } catch { /* server down: keep the fallbacks */ }
   }
 
