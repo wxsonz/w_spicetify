@@ -12,12 +12,12 @@ import { dither_css } from "./core/dither/index.ts";
 import {
   colour_parse, colour_over, colour_css, colour_first_gradient, colour_gradient_ends, colour_ramp,
 } from "./core/colour/index.ts";
-import { images_big_src } from "./core/images/index.ts";
 import { breaker_make, breaker_browser_world } from "./sys/breaker/index.ts";
 import { palette_make } from "./sys/palette/index.ts";
 import { dissolve_make } from "./sys/dissolve/index.ts";
 import { hover_make, hover_browser_world } from "./sys/hover/index.ts";
 import { hud_make, hud_browser_world, hud_url_checked } from "./sys/hud/index.ts";
+import { shelf_make, shelf_browser_world } from "./sys/shelf/index.ts";
 
 (async function tuiHud() {
   const ID = "tui-hud";
@@ -1113,73 +1113,10 @@ ${dissolveCss}`;
     const x0 = R.left + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), y0 = R.top + parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth);
     return { cw, rw: rw.slice(2), cx: starts(cw, x0, gx), ry: starts(rw, y0, gy).slice(2), gx, gy };
   }
-  // the shelf's scale, and covers sharp at that scale: images with a srcset get a `sizes` for the size they are shown
-  // at; a lone 64 px album thumbnail is swapped for its 640 px file (keyed on the src, as rows are recycled on scroll)
-  function shelfSync() {
-    libBarSync();
-    const lib = hostOf("lib"), c = lib?.querySelector(".YourLibraryX > :nth-child(2)");
-    if (!c) return;
-    const mini = lib.hasAttribute("data-tui-mini");
-    const k = lib.dataset.tuiOrient === "row" ? (mini ? Math.max(1, c.clientHeight / 72) : Math.max(1.7, c.clientHeight / 90)) : 0;
-    const v = k ? k.toFixed(3) : "";
-    if (c.style.getPropertyValue("--tui-shelf-k") !== v) { if (v) c.style.setProperty("--tui-shelf-k", v); else c.style.removeProperty("--tui-shelf-k"); }
-    if (!k) return;
-    shelfEl = c;
-    const want = `${Math.round(60 * k)}px`;
-    for (const img of shelfOrig.keys()) if (!img.isConnected) shelfOrig.delete(img); // rows scrolled away: nothing to give back
-    for (const img of c.querySelectorAll('[role="row"] img')) {
-      const src = img.getAttribute("src") ?? "";
-      // (one tagged by an earlier instance is recorded as it stands: what it had before that is not known)
-      if (!shelfOrig.has(img)) shelfOrig.set(img, { srcset: img.getAttribute("srcset"), sizes: img.getAttribute("sizes") });
-      if (img.dataset.tuiSrc === src && img.getAttribute("sizes") === want) continue;
-      const id = images_big_src(src); // the 640 px picture: core/images
-      if (id) img.setAttribute("srcset", `${id} 640w`);
-      else if (img.dataset.tuiSrc !== undefined && img.dataset.tuiSrc !== src && img.dataset.tuiOwnSet) img.removeAttribute("srcset");
-      if (id) img.dataset.tuiOwnSet = "1"; else delete img.dataset.tuiOwnSet;
-      if (img.hasAttribute("srcset")) img.setAttribute("sizes", want);
-      img.dataset.tuiSrc = src;
-    }
-  }
-  let shelfEl = null;
-  const shelfOrig = new Map(); // shelf <img> → its own { srcset, sizes } before we first touched it (dispose gives them back)
-  // the expanded shelf's header bar: a filter field and a sort key, standing in for Spotify's (folded away in the
-  // shelf). The field writes into Spotify's own filter input (native setter + input event, so React sees a user
-  // edit); the key shows Spotify's sort label and clicks Spotify's sort button, whose menu opens as usual.
-  const libBar = document.createElement("div");
-  libBar.className = "tui-libbar";
-  libBar.innerHTML = `<label><b>\u{F0349}</b><input type="text" placeholder="filter" spellcheck="false" aria-label="Filter your library"></label><button type="button" title="sort"><span></span><b>\u{2261}</b></button>`;
-  const libIn = libBar.querySelector("input"), libSort = libBar.querySelector("button"), libSortLabel = libSort.querySelector("span");
-  const realLib = () => {
-    const lib = hostOf("lib");
-    return { input: lib?.querySelector('input[aria-label^="Type to filter"]'), sort: lib?.querySelector('button[aria-label$=" view"]') };
-  };
-  on(libIn, "input", () => {
-    const { input } = realLib();
-    if (!input) return;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, libIn.value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  on(libIn, "keydown", (e) => { if (e.key === "Escape" && libIn.value) { e.stopPropagation(); libIn.value = ""; libIn.dispatchEvent(new Event("input")); } });
-  on(libSort, "click", (e) => { e.stopPropagation(); realLib().sort?.click(); });
-  function libBarSync() {
-    const lib = hostOf("lib"), col = lib?.querySelector(".YourLibraryX > :first-child");
-    const want = lib?.dataset.tuiOrient === "row" && !lib.hasAttribute("data-tui-mini") && col;
-    if (!want) {
-      if (libBar.isConnected) libBar.remove();
-      if (lib?.dataset.tuiOrient === "row") lib.querySelector('button[aria-label="Minimize Your Library"]')?.click();
-      return;
-    }
-    if (libBar.parentElement !== col) col.appendChild(libBar);
-    const { input, sort } = realLib();
-    setText(libSortLabel, (sort?.getAttribute("aria-label") ?? "").split(",")[0].trim() || "sort");
-    // Spotify's full-library mode (⤢) takes the window: it cannot lie in a strip, so a row goes back to the sidebar size
-    lib.querySelector('button[aria-label="Minimize Your Library"]')?.click();
-    if (input && document.activeElement !== libIn && libIn.value !== input.value) libIn.value = input.value;
-  }
-  // Spotify image ids are a 16-hex size prefix + the picture: small thumbnail prefixes → the 640 px ones
-  on(document, "scroll", (e) => { if (shelfEl && e.target instanceof Element && shelfEl.contains(e.target)) handlesSoon(); }, true);
+  // the library lying in a row: its scale, its sharp covers and its filter and sort bar: sys/shelf
+  const shelf = shelf_make(brk, shelf_browser_world(() => hostOf("lib"), () => handlesSoon()));
   function placeHandles() {
-    shelfSync();
+    shelf.sync();
     const G = gridGeom();
     if (!G) { if (handleKey) { handleKey = ""; handleBox.replaceChildren(); } return; }
     const { cellAt } = lastGrid, segs = [];
@@ -1524,14 +1461,10 @@ ${dissolveCss}`;
       for (const el of [...touched]) unput(el);
       for (const e of tagged) for (const a of ["data-tui-grid", "data-tui-thead", "data-tui-sub", "data-tui-area"]) e.removeAttribute(a);
       tagged.clear();
-      style.remove(); layStyle.remove(); dropEl.remove(); handleBox.remove(); libBar.remove(); handleRo.disconnect(); cinemaMo.disconnect();
+      style.remove(); layStyle.remove(); dropEl.remove(); handleBox.remove(); handleRo.disconnect(); cinemaMo.disconnect();
       for (const e of overlays) e.removeAttribute("data-tui-overlay");
       document.querySelectorAll("[data-tui-gone]").forEach((e) => e.removeAttribute("data-tui-gone"));
-      for (const e of document.querySelectorAll('[style*="--tui-shelf-k"]')) e.style.removeProperty("--tui-shelf-k");
-      for (const [img, o] of shelfOrig) {
-        for (const a of ["srcset", "sizes"]) { if (o[a] === null) img.removeAttribute(a); else img.setAttribute(a, o[a]); }
-        delete img.dataset.tuiSrc; delete img.dataset.tuiOwnSet;
-      }
+      shelf.dispose(); // its bar, its scale, the pictures' own srcset / sizes
       for (const e of oriented) { delete e.dataset.tuiOrient; e.removeAttribute("data-tui-mini"); e.style.removeProperty("--tui-cover"); }
       for (const e of Object.values(vmeters)) e.remove();
       for (const [ev, f] of [["onprogress", vmProgress], ["songchange", vmSong], ["onvolume", vmSong]]) { try { Spicetify.Player.removeEventListener(ev, f); } catch { /* gone */ } }

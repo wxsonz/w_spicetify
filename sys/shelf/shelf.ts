@@ -1,0 +1,353 @@
+// sys/shelf: the library lying in a row, as a shelf: its scale, its covers
+// sharp at that scale, and the filter and sort bar in its header.
+import type { t_breaker } from "../breaker/index.ts";
+import { images_big_src } from "../../core/images/index.ts";
+
+export type t_shelf_img =
+{
+	dataset: Record<string, string | undefined>;
+	isConnected: boolean;
+	getAttribute: (name: string) => string | null;
+	setAttribute: (name: string, value: string) => void;
+	removeAttribute: (name: string) => void;
+};
+
+export type t_shelf_list =
+{
+	height_px: () => number;
+	scale: () => string;
+	set_scale: (v: string) => void;
+	images: () => Iterable<t_shelf_img>;
+	contains: (target: EventTarget | null) => boolean;
+};
+
+export type t_shelf_filter =
+{
+	value: () => string;
+	type: (text: string) => void;
+};
+
+export type t_shelf_lib =
+{
+	is_row: () => boolean;
+	is_mini: () => boolean;
+	list: () => t_shelf_list | null;
+	has_head: () => boolean;
+	mount_bar: () => void;
+	filter: () => t_shelf_filter | null;
+	sort: () => { label: string; click: () => void } | null;
+	minimize: () => void;
+};
+
+export type t_shelf_bar =
+{
+	field: EventTarget & { value: string };
+	sort_key: EventTarget;
+	set_sort_label: (text: string) => void;
+	is_typing: () => boolean;
+	remove: () => void;
+};
+
+export type t_shelf_world =
+{
+	lib: () => t_shelf_lib | null;
+	bar: t_shelf_bar;
+	scroll_target: EventTarget;
+	clear_scales: () => void;
+	on_scrolled: () => void;
+};
+
+export type t_shelf =
+{
+	sync: () => void;
+	dispose: () => void;
+};
+
+// the bar's icons: a magnifier before the field, three lines on the sort key
+const BAR_HTML = "<label><b>\u{F0349}</b><input type=\"text\" "
+	+ "placeholder=\"filter\" spellcheck=\"false\" "
+	+ "aria-label=\"Filter your library\"></label>"
+	+ "<button type=\"button\" title=\"sort\"><span></span>"
+	+ "<b>\u{2261}</b></button>";
+
+// how tall one shelf row is, in px, before scaling: covers only, or with text
+const MINI_ROW_PX = 72;
+const ROW_PX = 90;
+const MIN_SCALE = 1.7;
+// a cover's width in px before scaling
+const COVER_PX = 60;
+
+type t_original = { srcset: string | null; sizes: string | null };
+
+export function shelf_make(breaker: t_breaker, world: t_shelf_world): t_shelf
+{
+	const bar = world.bar;
+	// the list last scaled: its scrolling moves the handles
+	let scaled: t_shelf_list | null = null;
+	// each shelf picture's own srcset / sizes before we first touched it
+	const originals = new Map<t_shelf_img, t_original>();
+
+	// the field writes into Spotify's own filter input, so React sees a user
+	// edit; the key clicks Spotify's sort button, whose menu opens as usual
+	breaker.on(bar.field, "input", () =>
+	{
+		world.lib()?.filter()?.type(bar.field.value);
+	});
+	breaker.on(bar.field, "keydown", (e: Event) =>
+	{
+		if ((e as KeyboardEvent).key !== "Escape" || !bar.field.value)
+			return;
+		e.stopPropagation();
+		bar.field.value = "";
+		bar.field.dispatchEvent(new Event("input"));
+	});
+	breaker.on(bar.sort_key, "click", (e: Event) =>
+	{
+		e.stopPropagation();
+		world.lib()?.sort()?.click();
+	});
+
+	// the expanded shelf's header bar, standing in for Spotify's (folded
+	// away in the shelf)
+	const bar_sync = (): void =>
+	{
+		const lib = world.lib();
+
+		/* 1. only a row library with covers and text has the bar */
+		if (!lib || !lib.is_row() || lib.is_mini() || !lib.has_head())
+		{
+			bar.remove();
+			if (lib?.is_row())
+				lib.minimize();
+			return;
+		}
+		/* 2. in place, with Spotify's sort label */
+		lib.mount_bar();
+		const filter = lib.filter();
+		const label = (lib.sort()?.label ?? "").split(",")[0]?.trim();
+
+		bar.set_sort_label(label || "sort");
+		/* 3. Spotify's full-library mode takes the window: it cannot lie in
+		   a strip, so a row goes back to the sidebar size */
+		lib.minimize();
+		/* 4. the field shows what Spotify filters by */
+		if (filter && !bar.is_typing() && bar.field.value !== filter.value())
+			bar.field.value = filter.value();
+	};
+
+	// covers sharp at the shown size: images with a srcset get a `sizes`; a
+	// lone thumbnail is swapped for its 640 px file (keyed on the src, as
+	// rows are recycled on scroll)
+	const cover_sync = (img: t_shelf_img, want: string): void =>
+	{
+		const src = img.getAttribute("src") ?? "";
+
+		// (one tagged by an earlier instance is recorded as it stands: what
+		// it had before that is not known)
+		if (!originals.has(img))
+		{
+			originals.set(img, { srcset: img.getAttribute("srcset"),
+				sizes: img.getAttribute("sizes") });
+		}
+		if (img.dataset.tuiSrc === src && img.getAttribute("sizes") === want)
+			return;
+		const big = images_big_src(src);
+
+		if (big)
+			img.setAttribute("srcset", `${big} 640w`);
+		else if (img.dataset.tuiSrc !== undefined && img.dataset.tuiSrc !== src
+			&& img.dataset.tuiOwnSet)
+			img.removeAttribute("srcset");
+		if (big)
+			img.dataset.tuiOwnSet = "1";
+		else
+			delete img.dataset.tuiOwnSet;
+		if (img.getAttribute("srcset") !== null)
+			img.setAttribute("sizes", want);
+		img.dataset.tuiSrc = src;
+	};
+
+	const sync = (): void =>
+	{
+		/* 1. the bar */
+		bar_sync();
+		/* 2. the scale: only a library lying in a row is a shelf */
+		const lib = world.lib();
+		const list = lib?.list();
+
+		if (!lib || !list)
+			return;
+		let k = 0;
+
+		if (lib.is_row() && lib.is_mini())
+			k = Math.max(1, list.height_px() / MINI_ROW_PX);
+		else if (lib.is_row())
+			k = Math.max(MIN_SCALE, list.height_px() / ROW_PX);
+		const v = k ? k.toFixed(3) : "";
+
+		if (list.scale() !== v)
+			list.set_scale(v);
+		if (!k)
+			return;
+		scaled = list;
+		/* 3. the covers; rows scrolled away have nothing to give back */
+		const want = `${Math.round(COVER_PX * k)}px`;
+
+		for (const img of originals.keys())
+		{
+			if (!img.isConnected)
+				originals.delete(img);
+		}
+		for (const img of list.images())
+			cover_sync(img, want);
+	};
+
+	breaker.on(world.scroll_target, "scroll", (e: Event) =>
+	{
+		if (scaled?.contains(e.target))
+			world.on_scrolled();
+	}, true);
+
+	const dispose = (): void =>
+	{
+		bar.remove();
+		world.clear_scales();
+		for (const [img, o] of originals)
+		{
+			for (const name of ["srcset", "sizes"] as const)
+			{
+				const value = o[name];
+
+				if (value === null)
+					img.removeAttribute(name);
+				else
+					img.setAttribute(name, value);
+			}
+			delete img.dataset.tuiSrc;
+			delete img.dataset.tuiOwnSet;
+		}
+	};
+
+	return { sync, dispose };
+}
+
+// write an input's value so React sees a user edit
+function type_into(input: HTMLInputElement, text: string): void
+{
+	const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,
+		"value");
+
+	value?.set?.call(input, text);
+	input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+// the library's pane as sys/shelf reads it; `bar` is our bar's element
+function browser_lib(lib: HTMLElement, bar: HTMLElement): t_shelf_lib
+{
+	const head = (): Element | null =>
+		lib.querySelector(".YourLibraryX > :first-child");
+
+	return {
+		is_row: () => lib.dataset.tuiOrient === "row",
+		is_mini: () => lib.hasAttribute("data-tui-mini"),
+		list: () =>
+		{
+			const c = lib.querySelector<HTMLElement>(
+				".YourLibraryX > :nth-child(2)");
+
+			if (!c)
+				return null;
+			return {
+				height_px: () => c.clientHeight,
+				scale: () => c.style.getPropertyValue("--tui-shelf-k"),
+				set_scale: (v) =>
+				{
+					if (v)
+						c.style.setProperty("--tui-shelf-k", v);
+					else
+						c.style.removeProperty("--tui-shelf-k");
+				},
+				images: () => c.querySelectorAll<HTMLImageElement>(
+					"[role=\"row\"] img"),
+				contains: (t) => t instanceof Element && c.contains(t),
+			};
+		},
+		has_head: () => head() !== null,
+		mount_bar: () =>
+		{
+			const col = head();
+
+			if (col && bar.parentElement !== col)
+				col.appendChild(bar);
+		},
+		filter: () =>
+		{
+			const input = lib.querySelector<HTMLInputElement>(
+				"input[aria-label^=\"Type to filter\"]");
+
+			if (!input)
+				return null;
+			return {
+				value: () => input.value,
+				type: (text) => type_into(input, text),
+			};
+		},
+		sort: () =>
+		{
+			const b = lib.querySelector<HTMLElement>(
+				"button[aria-label$=\" view\"]");
+
+			if (!b)
+				return null;
+			return {
+				label: b.getAttribute("aria-label") ?? "",
+				click: () => b.click(),
+			};
+		},
+		minimize: () => lib.querySelector<HTMLElement>(
+			"button[aria-label=\"Minimize Your Library\"]")?.click(),
+	};
+}
+
+export function shelf_browser_world(host: () => HTMLElement | null,
+	on_scrolled: () => void): t_shelf_world
+{
+	const bar = document.createElement("div");
+
+	bar.className = "tui-libbar";
+	bar.innerHTML = BAR_HTML;
+	const field = bar.querySelector("input");
+	const sort_key = bar.querySelector("button");
+	const label = bar.querySelector("span");
+
+	// BAR_HTML has all three
+	if (!field || !sort_key || !label)
+		throw new Error("sys/shelf: the bar's own markup is broken");
+	return {
+		lib: () =>
+		{
+			const lib = host();
+
+			return lib ? browser_lib(lib, bar) : null;
+		},
+		bar: {
+			field,
+			sort_key,
+			set_sort_label: (text) =>
+			{
+				if (label.textContent !== text)
+					label.textContent = text;
+			},
+			is_typing: () => document.activeElement === field,
+			remove: () => bar.remove(),
+		},
+		scroll_target: document,
+		clear_scales: () =>
+		{
+			for (const e of document.querySelectorAll<HTMLElement>(
+				"[style*=\"--tui-shelf-k\"]"))
+				e.style.removeProperty("--tui-shelf-k");
+		},
+		on_scrolled,
+	};
+}
