@@ -145,6 +145,11 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
 [data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div { flex-direction: column !important; align-items: center !important; justify-content: center !important;
   gap: 18px; height: 100% !important; padding: 16px 52px !important; box-sizing: border-box; }
 [data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div { width: 100% !important; max-width: none !important; min-width: 0 !important; justify-content: center !important; flex: none !important; }
+/* "Playing on <device>" (Spotify adds it under the bar when another device plays): one short line at the foot, not half the pane */
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div:first-child { flex: 1 1 0 !important; min-height: 0 !important; height: auto !important; }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div + div { flex: none !important; height: auto !important; flex-direction: row !important;
+  gap: 1ch; padding: 3px 1ch !important; margin: 0 52px 10px; }
+[data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div + div > * { margin: 0 !important; }
 [data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-widget-v2"] { flex-direction: column !important; align-items: center !important; gap: 10px; text-align: center; width: 100% !important; }
 [data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-widget-v2"] > :not([data-testid="cover-art-container"]) { justify-content: center; max-width: 100%; }
 [data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-widget-v2"] :is(span, a) { white-space: normal !important; }
@@ -167,6 +172,20 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
 [data-tui-pane="5"][data-tui-orient="col"] [data-testid="volume-bar-toggle-mute-button"]:hover { background: var(--tui-sel) !important; }
 [data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div:last-child, [data-tui-pane="5"][data-tui-orient="col"] ${NOW} > div > div:last-child > div { flex-wrap: wrap !important; justify-content: center !important; row-gap: 8px; }
 [data-tui-pane="5"][data-tui-orient="col"] [data-testid="volume-bar"] > div:not(:first-child), [data-tui-pane="5"][data-tui-orient="col"] [data-testid="volume-bar"]::after { display: none !important; }
+/* a narrow player column (under 260px): slimmer meter labels nearer the edges, the play key on its own row over the
+   other four, smaller keys and byline, so nothing is cut; long words in the title wrap instead of running out */
+[data-tui-pane="5"][data-tui-orient="col"] { container: tui-player / inline-size; }
+[data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-widget-v2"] :is(span, a) { overflow-wrap: break-word; }
+@container tui-player (max-width: 260px) {
+  [data-tui-pane="5"][data-tui-orient="col"] > .tui-vm { width: 6ch; font-size: 10px; }
+  [data-tui-pane="5"][data-tui-orient="col"] > .tui-vm.prog { left: 4px; } [data-tui-pane="5"][data-tui-orient="col"] > .tui-vm.vol { right: 4px; }
+  [data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-bar"] > div:first-child { padding: 12px 24px !important; gap: 14px; }
+  [data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-widget-v2-byline"], [data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-widget-v2-byline"] * { font-size: 11px !important; }
+  [data-tui-pane="5"][data-tui-orient="col"] [data-testid="player-controls"] > :first-child { flex-wrap: wrap !important; justify-content: center !important; row-gap: 8px; gap: 0 !important; }
+  [data-tui-pane="5"][data-tui-orient="col"] [data-testid="player-controls"] > :first-child > div { gap: 0 !important; margin: 0 !important; }
+  [data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-bar"] [data-testid="player-controls"] button { width: 24px !important; height: 24px !important; margin: 0 1px !important; }
+  [data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-bar"] [data-testid="player-controls"] > :first-child > button { order: -1; margin: 0 calc(50% - 12px) !important; }
+}
 .tui-vm { display: none; position: absolute; top: 24px; bottom: 14px; width: 8ch; z-index: 3; flex-direction: column; align-items: center; gap: 6px;
   font: var(--tui-fs)/1 var(--tui-font); color: var(--tui-dim); white-space: nowrap; }
 [data-tui-orient="col"] > .tui-vm { display: flex; }
@@ -205,8 +224,14 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
   width: calc(100cqh / var(--tui-shelf-k, 1)) !important; height: calc(100cqw / var(--tui-shelf-k, 1)) !important;
   transform: translateY(100cqh) rotate(-90deg) scale(var(--tui-shelf-k, 1)); transform-origin: 0 0; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX > :nth-child(2) > .os-scrollbar { display: none !important; }
-/* collapsed: each cover turned back upright, grown from 48 to 60 of its 64px slot (narrower gaps) */
-#Desktop_LeftSidebar_Id[data-tui-orient="row"][data-tui-mini] [role="row"] [class*="__header-side"] > [class*="__header-side"] { rotate: 90deg; scale: 1.25; }
+/* collapsed: each cover turned back upright, grown from 48 to 56 of its 64px slot, in a thin box with air inside it
+   (the hot colour on hover); the turn lifts it over the row's click layer, so clicks pass through it to open the item */
+#Desktop_LeftSidebar_Id[data-tui-orient="row"][data-tui-mini] [role="row"] [class*="__header-side"] > [class*="__header-side"] { rotate: 90deg; scale: 1.17; pointer-events: none;
+  outline: calc(1px / (1.17 * var(--tui-shelf-k, 1))) solid var(--tui-line); outline-offset: calc(2px / (1.17 * var(--tui-shelf-k, 1))); }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"][data-tui-mini] [role="row"]:hover [class*="__header-side"] > [class*="__header-side"] { outline-color: var(--tui-hot); }
+/* collapsed or expanded: a rule between the header and the covers, and the covers fade out at the end (there are more) */
+#Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX > :first-child { border-right: 1px solid var(--tui-line); }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX > :nth-child(2) { -webkit-mask: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
 /* expanded: the header (title, filters, search / sort) is a column on the left; each row a card (cover over its name),
    upright, 64 units wide and as long as the turned row (R = strip height / k); text sized in units of 1/k so it reads 12px */
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child { width: 352px; overflow: hidden; padding: 6px 10px 4px 12px; box-sizing: border-box;
@@ -257,8 +282,12 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"] button[aria-label="Expand Your Library"] { display: none !important; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :nth-child(2) > [data-overlayscrollbars-viewport] > div > :first-child:not(:has([role="grid"])) {
   height: 0 !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; overflow: hidden !important; visibility: hidden; }
+/* expanded: the cover in a thin box like the collapsed shelf's; on hover the box and the name take the hot colour */
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__header-side"]:not([class*="flex"]) {
-  width: min(56px, calc(var(--R) - 46 * var(--u))) !important; height: min(56px, calc(var(--R) - 46 * var(--u))) !important; margin: 0 !important; }
+  width: min(52px, calc(var(--R) - 52 * var(--u))) !important; height: min(52px, calc(var(--R) - 52 * var(--u))) !important; margin: 0 !important;
+  outline: calc(1 * var(--u)) solid var(--tui-line); outline-offset: calc(2 * var(--u)); }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"]:hover [class*="list-row__header-side"]:not([class*="flex"]) { outline-color: var(--tui-hot); }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"]:hover [class*="list-row__column"] > :first-child * { color: var(--tui-hot) !important; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__header-side"] :is(div, img) { width: 100% !important; height: 100% !important; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__header"]:not([class*="header-side"]) { width: 100% !important; min-width: 0; justify-content: center; text-align: center; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__column"] { width: 100% !important; min-width: 0; align-items: center; }
