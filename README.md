@@ -2,94 +2,18 @@
 
 [![check](https://github.com/wxsonz/w_spicetify/actions/workflows/check.yml/badge.svg)](https://github.com/wxsonz/w_spicetify/actions/workflows/check.yml)
 
-Spotify drawn like a TUI, still used like Spotify: same layout, mouse and controls.
-- **Type:** one mono face at one size.
-- **Panes:** box-drawing frames with `[n] title` in the top border and status (track count, scroll %,
-  time, volume) in the border.
-- **Icons:** Nerd Font glyphs instead of Spotify's SVGs.
-- **Controls:** `[ bracket ]` buttons, outlined keys, segmented bars.
-- **Shading:** 8×8 Bayer dither instead of gradients. On playlist / album / Liked Songs pages the header fill and the action-bar band under it are one continuous ramp from the header's colour to the page (each piece gets its segment of a single linear ramp, overlays inside the header get no dots); artist pages keep the photo sharp and ramp the band under it from the page tint to the page.
-- **Colours:** the terminal's ANSI palette by meaning (artist cyan, album magenta, explicit red).
-- **Motion:** no tweens (`transition: none`), no hover scale / rotate bumps. Everything that appears or vanishes dissolves through the 8×8 Bayer dither in 16 steps (~180 ms): the sticky top bar and its title, menus, tooltips, the search dropdown, dialogs, the audio-hud pane, and everything Spotify reveals on hover (play / ⊕ / ··· keys on cards, shortcuts, track and list rows, the now-playing panel's header buttons ...). Those are found at load by reading Spotify's own stylesheets for `:hover` / `:focus-within` rules that reveal something hidden at rest (probed with computed style, so hashed class names are used live and never stored), re-read when a new stylesheet chunk loads. Hover highlights (rows, cards, list items, menu items, library items, Home's shortcut tiles) are one colour, the selection colour, switched at once (background only, never the text). `prefers-reduced-motion: reduce` turns the dissolves off. Every observer and timer runs behind a circuit breaker that disposes the extension if one spins.
-- **Pictures:** covers, artist photos and Canvas video stay sharp, just framed; text on a photo gets its own label box.
+Spotify drawn like a TUI, still used like Spotify. Box-drawing panes you can move and resize like tmux,
+Bayer dither instead of gradients, Nerd Font icons. A Spicetify extension, with
+[audio-hud](https://github.com/wxsonz/audio-hud) docked inside.
 
-[audio-hud](https://github.com/wxsonz/audio-hud) is docked inside it as pane `[4]`, above the player bar.
-
-It is a Spicetify **extension**, not a theme: [huewire](https://github.com/wxsonz/huewire) keeps owning `Themes/huewire` (the colours), and this
-only does layout from its `--spice-*` colours. The 16 ANSI colours come from huewire's scheme through the
-audio-hud server's `/theme`, which allows Spotify's origin only. Gradients are found by computed style, since
-Spotify's class names are hashed. Each one is replaced with a dither of its own top colour over its bottom one.
+![Spotify with tui-hud](docs/screenshot.png)
 
 ```
 ./install.sh            # build, link the extension, enable it, run the HUD server whenever Spotify runs
-spicetify apply         # restarts Spotify; needed once to load the extension (and after a rebuild, to keep it)
-node dev.mjs            # build, then hot-load into the running Spotify over DevTools (port 9223), no restart
-node dev.mjs off        # take it out again (also gone on any Spotify reload)
-make check              # typecheck, build, tests, shape checks
-make pin > a.txt        # what it sets in the running Spotify, to diff before / after a change
-./install.sh --remove
+spicetify apply         # restarts Spotify; needed once to load the extension
 ```
 
-**Code:** TypeScript, one job per folder: `core/` is the pure logic, `sys/` does each job in
-Spotify's page, and `tui-hud.ts` only wires them ([FIELDS.md](FIELDS.md)). esbuild bundles it all
-into `build/tui-hud.js`, the one file Spotify loads (not in git). The folders and the rules they
-follow: [AGENTS.md](AGENTS.md), [decisions/](decisions/).
-
-**In Spotify**
-- `Ctrl+Alt+H` or the bars button in the player bar shows/hides the HUD. Hidden = the iframe is removed, so
-  the capture and DSP stop. With no audio-hud server the pane is not there at all (out of the layout, the
-  rest takes its space); it is probed every second and comes back by itself when the server does.
-- **Resize.** Every border between two panes is a handle (it lights up under the pointer): drag it to resize, double-click
-  to let a pinned size go. It resizes the side with a size of its own and leaves the side that takes the rest:
-  sidebars through Spotify's own resizer (so collapsing the library still works), the HUD and the column player
-  through their sizes (`tui-hud:h` / `tui-hud:w` / `tui-hud:pw`), anything else by pinning that grid track
-  (`tui-hud:sizes`). The last track that takes the rest is never pinned. The labels on a border stay draggable.
-- **Layout.** The five panes (`[1]` lib, `[2]` main, `[3]` right sidebar, `[4]` audio-hud, `[5]` player) can go anywhere:
-  - drag a pane by its `[n]` title onto another pane: near an edge docks it on that side, the middle swaps the two;
-    onto the window's outer 24px it docks along that whole side. `Esc` cancels.
-  - `Ctrl+Alt+arrow` swaps the active pane (the last one clicked) with its neighbour that way;
-    `Ctrl+Alt+Shift+arrow` moves it to that side of the window; `Ctrl+Alt+0` restores the default.
-  - The layout is a split tree (like tmux) compiled to Spotify's own root grid, saved in localStorage
-    `tui-hud:layout`. In a column the HUD gets `data-tui-orient="col"` and a width, so a vertical audio-hud
-    layout can key off its own viewport.
-  - Each pane has a design for standing the other way round:
-    - `[5]` player as a column: progress is a meter down the left (fills top → bottom, elapsed above,
-      length below; click or drag to seek), volume a fader up the right (fills bottom → top; click, drag or
-      wheel ±5). Between them the cover at 640px, the title, the transport keys and the other keys.
-    - `[3]` now-playing view as a row: its sections flow into 340px columns, read left to right (scrolls sideways).
-    - `[1]` library as a row: the collapsed (covers-only) library becomes a sideways shelf of covers as tall as the
-      strip (drag its border to size them); the wheel moves it along. Covers load their 640px file, so they stay
-      sharp. (Spotify's list is virtualized, so its scroller is turned a quarter and scaled up, covers turned back.)
-      Expanded (click Your Library), the header is a column on the left: title with `+`, the filter chips on one
-      line, then a filter field and the sort key (ours, wired to Spotify's own: typing filters the library, the key
-      opens Spotify's sort menu); each item is a card, cover over name and description. Spotify's full-window
-      library (`⤢`) cannot lie in a strip: in a row its key is hidden and the library is kept at sidebar size.
-  - Spotify's takeovers stay panes, placed from the current layout. The expanded now-playing view (`⤢` in `[3]`, or
-    the lyrics card's full-screen key) is `[3]` grown to the biggest rectangle of whole panes that leaves the
-    player and the HUD out; the panes it covers are hidden while it is up, the rest stay. The HUD is never hidden:
-    while the view is up it moves to a strip on top of the player (your saved layout is untouched, and is back when
-    the view closes).
-    It follows Spotify's state on `<html>` (`data-cinema-npv-*`). Spotify's slide (View Transitions) is off: the view
-    dissolves in, and on the way out the panes under it dissolve back. The lyrics screen takes `[2]`'s cell. The nav,
-    the player bar and the view's header no longer fade out when the mouse rests.
-  - An axis with no pane that takes the rest gives it to one (the HUD if it owns a track, which then fills it, else
-    the last track that sizes to content), so Spotify's banner / nav rows never soak up the spare room.
-- Keys inside the HUD (`1`–`4`, `n`, `f`, `?` …) work once you click into it.
-- Another server: `localStorage.setItem("tui-hud:url", "http://127.0.0.1:7788/?embed=1")` in DevTools.
-
-**How the HUD gets in**
-- The pane is an iframe of `http://127.0.0.1:7787/?embed=1`: the HUD runs unchanged on its own origin
-  (its worker, SSE and `/pcm`), so it passes the server's Host check and needs no CORS.
-- `?embed=1` makes the page ignore the server's KWin `vis` signal, which is about the standalone window.
-- `tui-hud-watch.service` runs `spotify-watch.sh`, which starts `audio-hud.service` (`audio-hud serve`) when
-  a `spotify` process appears and stops it after Spotify exits. It keeps the server through a quick
-  restart. When the server is down the pane says so and retries every 2 s.
-- The standalone `audio-hud` window still works; while the service runs, it gets the service's server
-  (same port).
-
-**Selectors** come from Spotify 1.3.8's `data-testid`s, aria labels, `#main-view`, `#Desktop_LeftSidebar_Id`,
-`#global-nav-bar` and the root grid's area names. Hashed class names are never used, so most of it should
-survive Spotify updates.
+Panes, keys and how it works: [docs/GUIDE.md](docs/GUIDE.md).
 
 ## License
 
