@@ -1,6 +1,8 @@
 // tests for core/sheet, one per contract behaviour (B1..B6)
 // golden.css was written by the code as it was in tui-hud.ts (092d66d), run
-// with the inputs below, so B1 proves the move (PROOF-3).
+// with the inputs below, so B1 proves the move (PROOF-3). Changed since, on
+// purpose (2026-12-12): three selectors that later rules of the same weight
+// made dead are out; the expanded shelf's click rules are in.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

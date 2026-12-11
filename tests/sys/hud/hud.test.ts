@@ -1,4 +1,4 @@
-// tests for sys/hud, one per contract behaviour (B1..B8), on a fake view,
+// tests for sys/hud, one per contract behaviour (B1..B9), on a fake view,
 // button and server, and a dissolver on a fake breaker world (PROOF-9)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -318,4 +318,35 @@ test("B8 hidden: never in", async () =>
 	r.hud.tick();
 	await settle();
 	assert.equal(r.hud.is_up(), false);
+});
+
+test("B9 a probe that lands after dispose changes nothing", async () =>
+{
+	for (const up of [true, false])
+	{
+		// connecting: shown at the start, its server slow
+		const r = rig();
+		r.server.hold = true;
+		r.hud.start();
+		r.hud.dispose();
+		r.log.length = 0;
+		r.server.up = up;
+		r.server.release();
+		await settle();
+		assert.deepEqual(r.log, [], `connect, server up: ${up}`);
+		assert.equal(r.frames_open(), 0);
+	}
+	// checking a server that was there
+	const r = rig();
+	r.hud.start();
+	await settle();
+	r.server.hold = true;
+	r.now.ms += 6000;
+	r.hud.tick();
+	r.hud.dispose();
+	r.log.length = 0;
+	r.server.up = false;
+	r.server.release();
+	await settle();
+	assert.deepEqual(r.log, [], "alive");
 });

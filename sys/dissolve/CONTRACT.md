@@ -9,19 +9,16 @@ Per value (no module state): the dissolves playing, each element's timer and cla
 
 ## Publishes (only through `index.ts`)
 - `t_dissolve_el`: what it touches on an element: its `classList` (`add`, `remove`).
-- `t_dissolve_world`: `reduced_motion()` (the user asks for less motion), `restart(el)`
-  (force a reflow, so an animation cut short starts again).
-- `t_dissolve_dir`: `"in" | "out"`.
-- `t_dissolve_opts`: `{ extra?: string[], after?: () => void }`: classes kept on for the
-  duration, and what to run when it is over.
 - `t_dissolver`: `{ play, end, dispose }`.
-- `dissolve_make(breaker, world, duration_ms) -> t_dissolver`.
-  - `play(el, dir, opts?)`: `tui-in` or `tui-out` (and `extra`) on `el` for
-    `duration_ms + DISSOLVE_MARGIN_MS`, then off, then `after`. `null` is ignored.
+- `dissolve_make(breaker, world, duration_ms) -> t_dissolver`; `world` gives
+  `reduced_motion()` (the user asks for less motion) and `restart(el)` (force a reflow,
+  so an animation cut short starts again).
+  - `play(el, dir, opts?)`: `dir` is `"in"` or `"out"`, `opts` is `{ extra?: string[],
+    after?: () => void }`: `tui-in` or `tui-out` (and `extra`) on `el` for
+    `duration_ms` + 20 ms, then off, then `after`. `null` is ignored.
   - `end(el)`: take a playing dissolve off now (its `after` doesn't run).
   - `dispose()`: end every dissolve playing.
-- `dissolve_browser_world() -> t_dissolve_world`: the real one.
-- `DISSOLVE_MARGIN_MS`: 20.
+- `dissolve_browser_world()`: the real world.
 
 ## Uses
 - `sys/breaker` (`later`, `cancel`), through its `index.ts`.

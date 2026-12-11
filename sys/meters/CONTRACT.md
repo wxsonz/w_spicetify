@@ -11,14 +11,13 @@ dragging, the drags in progress, the hosts given `--tui-cover`; the two meters (
 `data-tui-play` / `data-tui-vol` tags.
 
 ## Publishes (only through `index.ts`)
-- `t_meters_player`: Spotify's player (any call may throw: not ready).
 - `t_meters_meter`: one meter on the page; setters write only on a change.
 - `t_meters_host`: the player pane: `is_column`, `append`, `set_cover`.
-- `t_meters_bar`: the now-playing bar: the play button's label and the two tags.
-- `t_meters_world`: `player`, `prog`, `vol`, `host()`, `bar()`.
+- `t_meters_world`: `player` (Spotify's player: any call may throw, not ready),
+  `prog`, `vol`, `host()`, `bar()` (the now-playing bar: the play button's label
+  and the two tags).
 - `t_meters_event`: the player events heard.
-- `t_meters`: `{ place, sync_bar, dispose }`.
-- `meters_make(breaker, world) -> t_meters` = `{ place, sync_bar, dispose }`.
+- `meters_make(breaker, world) -> { place, sync_bar, dispose }`.
   - `place()`: put the meters in the host, update them and the cover (each
     layout); `sync_bar()`: the two tags (each tick).
 - `meters_browser_world(host, bar_selector) -> t_meters_world`: the real one;

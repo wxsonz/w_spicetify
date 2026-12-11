@@ -8,22 +8,23 @@ the band under it being one gradient, drawn as one ramp).
 Per value (no module state): the elements already classified (`seen`), those carrying
 our dither (`touched`), each known gradient (`info`), the fill last put on an element
 (`cur_bg`), the elements whose style Spotify rewrote and the pending frame (`redo`), the
-entity ramp's pieces (`ramps`, `ramp_set`), and a memo of the dither images.
+entity ramp's pieces (`ramps`, `ramp_set`), and a memo of the dither images (one page's:
+`navigated` empties it).
 On the page: `data-tui-dith`, `data-tui-d2`, `--tui-dimg`, `--tui-dbg`, `--tui-dot` (the
 stylesheet that applies them is the wiring's).
 
 ## Publishes (only through `index.ts`)
-- `t_paint_el`, `t_paint_computed`, `t_paint_watch`: what it touches on an element, reads
-  from its computed style, and the style watcher (`observe`, `forget` the records of our
-  own writes, `stop`).
+- `t_paint_el`, `t_paint_computed`: what it touches on an element and reads from its
+  computed style.
 - `t_paint_world`: `computed(el, pseudo?)`, `main_view()`, `watch_styles(fn)` (calls `fn`
-  with the elements whose `style` changed), `dot_px`, `count(key)` (`"fast"`, `"full"`,
+  with the elements whose `style` changed; gives the watcher: `observe`, `forget` the
+  records of our own writes, `stop`), `dot_px`, `count(key)` (`"fast"`, `"full"`,
   `"ramp"`: the wiring's counters), `after_redo()` (the wiring's top bar).
-- `t_paint`: the value below.
-- `paint_make(breaker, world) -> t_paint`:
+- `paint_make(breaker, world)`, whose value has:
   - `classify(el)`: draw `el`'s gradient, once (the scan calls it).
   - `ramp()`: find the entity header and its band and draw them as one ramp (the scan,
-    the 1 s tick, the history listener; and itself after a redo).
+    the 1 s tick, the history listener; and itself after a redo); then let go of what
+    left the page (B10).
   - `fill_of(el) -> string | number[] | undefined`: the fill we put on `el` (CSS text, or
     for an entity header's fill Spotify's own `[r,g,b,a]`), which `colour_parse` reads
     (the page tint).
@@ -57,6 +58,8 @@ stylesheet that applies them is the wiring's).
   the fill is the header's colour.
 - **B8** On a photo page, the band under the shade starts at Spotify's 70 % tint.
 - **B9** A piece no longer part of a ramp is classified as a plain gradient again.
+- **B10** At each `ramp`, an element that left the page loses our names and is no longer
+  held (`touched` never outgrows the page); back on the page, it is classified afresh.
 
 ## Rules here
 - The page is reached only through the world and the elements handed in.

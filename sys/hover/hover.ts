@@ -67,7 +67,7 @@ export type t_hover_world =
 	report_stats: (rules: number, kills: number) => void;
 };
 
-export type t_hover =
+type t_hover =
 {
 	probe_soon: () => void;
 	navigated: () => void;
@@ -75,7 +75,7 @@ export type t_hover =
 };
 
 // hosts whose hover is a highlight: the selection colour, at once
-export const HOVER_HL_HOSTS: readonly string[] = Object.freeze([
+const HOVER_HL_HOSTS: readonly string[] = Object.freeze([
 	"[data-testid=\"tracklist-row\"]", ".main-trackList-trackListRow",
 	"[data-encore-id=\"card\"]", ".main-card-card",
 	"[data-encore-id=\"listRow\"]", "[role=\"menuitem\"]",

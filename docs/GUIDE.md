@@ -26,6 +26,7 @@ spicetify apply         # restarts Spotify; needed once to load the extension (a
 node dev.mjs            # build, then hot-load into the running Spotify over DevTools (port 9223), no restart
 node dev.mjs off        # take it out again (also gone on any Spotify reload)
 make check              # typecheck, build, tests, shape checks
+make install            # check, then copy the new bundle into Spotify for its next start (no restart now)
 make pin > a.txt        # what it sets in the running Spotify, to diff before / after a change
 ./install.sh --remove
 ```
@@ -62,7 +63,8 @@ follow: [AGENTS.md](../AGENTS.md), [decisions/](../decisions/).
       sharp. (Spotify's list is virtualized, so its scroller is turned a quarter and scaled up, covers turned back.)
       Expanded (click Your Library), the header is a column on the left: title with `+`, the filter chips on one
       line, then a filter field and the sort key (ours, wired to Spotify's own: typing filters the library, the key
-      opens Spotify's sort menu); each item is a card, cover over name and description. Spotify's full-window
+      opens Spotify's sort menu); each item is a card, cover over name and description: a click anywhere on it
+      opens the item, the `▶` that shows in the middle of a hovered cover plays it. Spotify's full-window
       library (`⤢`) cannot lie in a strip: in a row its key is hidden and the library is kept at sidebar size.
   - Spotify's takeovers stay panes, placed from the current layout. The expanded now-playing view (`⤢` in `[3]`, or
     the lyrics card's full-screen key) is `[3]` grown to the biggest rectangle of whole panes that leaves the
@@ -83,7 +85,7 @@ follow: [AGENTS.md](../AGENTS.md), [decisions/](../decisions/).
 - `?embed=1` makes the page ignore the server's KWin `vis` signal, which is about the standalone window.
 - `tui-hud-watch.service` runs `spotify-watch.sh`, which starts `audio-hud.service` (`audio-hud serve`) when
   a `spotify` process appears and stops it after Spotify exits. It keeps the server through a quick
-  restart. When the server is down the pane says so and retries every 2 s.
+  restart.
 - The standalone `audio-hud` window still works; while the service runs, it gets the service's server
   (same port).
 

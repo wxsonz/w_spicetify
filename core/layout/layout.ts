@@ -3,17 +3,17 @@
 // stacked ("v").
 
 export type t_leaf = "lib" | "main" | "right" | "hud" | "player";
-export type t_node =
+type t_node =
 {
 	readonly d: "h" | "v";
 	readonly a: t_tree;
 	readonly b: t_tree;
 };
 export type t_tree = t_leaf | t_node;
-export type t_orient = "row" | "col";
-export type t_rect = { x0: number; y0: number; x1: number; y1: number };
+type t_orient = "row" | "col";
+type t_rect = { x0: number; y0: number; x1: number; y1: number };
 export type t_box = t_rect & { o: t_orient };
-export type t_want = "fr" | "auto";
+type t_want = "fr" | "auto";
 export type t_track =
 {
 	kind: t_want;
@@ -34,7 +34,7 @@ export type t_compiled =
 	cells: (t_leaf | undefined)[][];
 	template: string;
 };
-export type t_takeover = { box: t_rect; covers: t_leaf[] };
+type t_takeover = { box: t_rect; covers: t_leaf[] };
 
 // one axis of the grid: which box edges bound its tracks, what each pane
 // wants along it, and where its pinned sizes are kept
@@ -76,7 +76,7 @@ export const LAYOUT_DEFAULT: t_tree = layout_frozen(
 
 const FR = "minmax(0, 1fr)";
 
-export function layout_is_leaf(n: t_tree): n is t_leaf
+function layout_is_leaf(n: t_tree): n is t_leaf
 {
 	return typeof n === "string";
 }

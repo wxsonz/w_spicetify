@@ -8,12 +8,11 @@ Poll huewire's theme from the HUD server and set the six ANSI accents as
 Per poller value (no module state): the last theme text applied (`themeText`).
 
 ## Publishes (only through `index.ts`)
-- `t_style_target`: what it writes to: `setProperty(name, value)`,
-  `removeProperty(name)` (the page's `document.documentElement.style`).
 - `t_palette_world`: what the outside gives: `fetch_text(url)` (the body as text; rejects
-  when the server doesn't answer), `is_dark()` (the page prefers a dark scheme), `style`.
-- `t_palette_poller`: `{ poll, start, dispose }`.
-- `palette_make(breaker, world, theme_url) -> t_palette_poller`.
+  when the server doesn't answer), `is_dark()` (the page prefers a dark scheme), `style`
+  (what it writes to: `setProperty(name, value)`, `removeProperty(name)`; the page's
+  `document.documentElement.style`).
+- `palette_make(breaker, world, theme_url) -> { poll, start, dispose }`.
   - `poll() -> Promise<void>`: fetch the theme once and apply it.
   - `start()`: poll now, then every 3000 ms through the breaker (`every`, limit 20).
   - `dispose()`: stop the tick and remove the six properties.

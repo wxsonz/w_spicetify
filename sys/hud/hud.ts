@@ -4,15 +4,15 @@
 import type { t_breaker, t_handle } from "../breaker/index.ts";
 import type { t_dissolver, t_dissolve_el } from "../dissolve/index.ts";
 
-export type t_hud_frame =
+type t_hud_frame =
 {
 	remove: () => void;
 	set_pointer: (on: boolean) => void;
 };
 
-export type t_hud_class = "offline" | "collapsed";
+type t_hud_class = "offline" | "collapsed";
 
-export type t_hud_view =
+type t_hud_view =
 {
 	el: t_dissolve_el;
 	set_class: (name: t_hud_class, on: boolean) => void;
@@ -21,7 +21,7 @@ export type t_hud_view =
 	stop: () => void;
 };
 
-export type t_hud_button =
+type t_hud_button =
 {
 	set_active: (on: boolean) => void;
 	remove: () => void;
@@ -39,7 +39,7 @@ export type t_hud_world =
 	on_layout: () => void;
 };
 
-export type t_hud =
+type t_hud =
 {
 	el: t_dissolve_el;
 	is_shown: () => boolean;
@@ -52,9 +52,9 @@ export type t_hud =
 	dispose: () => void;
 };
 
-export const HUD_ALIVE_MS = 5000;
+const HUD_ALIVE_MS = 5000;
 // how long a shown HUD keeps its place while its server starts
-export const HUD_GRACE_MS = 10000;
+const HUD_GRACE_MS = 10000;
 
 // the player-bar button's icon: bars of a meter
 const ICON = "<svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" "
@@ -92,6 +92,7 @@ export function hud_make(breaker: t_breaker, world: t_hud_world,
 	let probing = false;
 	let alive_at = 0;
 	let frame: t_hud_frame | null = null;
+	let disposed = false;
 
 	view.set_class("offline", offline);
 
@@ -152,6 +153,10 @@ export function hud_make(breaker: t_breaker, world: t_hud_world,
 		try
 		{
 			await world.probe();
+			// (an answer that lands after dispose must not lay the panes
+			// out again: by then they may be the next instance's)
+			if (disposed)
+				return;
 			if (shown && !frame)
 				frame = view.open_frame();
 			end_grace();
@@ -159,6 +164,8 @@ export function hud_make(breaker: t_breaker, world: t_hud_world,
 		}
 		catch
 		{
+			if (disposed)
+				return;
 			drop_frame();
 			if (grace === null)
 				set_offline(true);
@@ -182,6 +189,8 @@ export function hud_make(breaker: t_breaker, world: t_hud_world,
 		}
 		catch
 		{
+			if (disposed)
+				return;
 			drop_frame();
 			set_offline(true);
 		}
@@ -236,6 +245,7 @@ export function hud_make(breaker: t_breaker, world: t_hud_world,
 
 	const dispose = (): void =>
 	{
+		disposed = true;
 		try
 		{
 			button?.remove();

@@ -12,7 +12,7 @@ export type t_shelf_img =
 	removeAttribute: (name: string) => void;
 };
 
-export type t_shelf_list =
+type t_shelf_list =
 {
 	height_px: () => number;
 	scale: () => string;
@@ -21,13 +21,13 @@ export type t_shelf_list =
 	contains: (target: EventTarget | null) => boolean;
 };
 
-export type t_shelf_filter =
+type t_shelf_filter =
 {
 	value: () => string;
 	type: (text: string) => void;
 };
 
-export type t_shelf_lib =
+type t_shelf_lib =
 {
 	is_row: () => boolean;
 	is_mini: () => boolean;
@@ -40,7 +40,7 @@ export type t_shelf_lib =
 	minimize: () => void;
 };
 
-export type t_shelf_bar =
+type t_shelf_bar =
 {
 	field: EventTarget & { value: string };
 	sort_key: EventTarget;
@@ -59,7 +59,7 @@ export type t_shelf_world =
 	on_scrolled: () => void;
 };
 
-export type t_shelf =
+type t_shelf =
 {
 	sync: () => void;
 	missed: () => number;
@@ -83,14 +83,20 @@ const COVER_PX = 60;
 const FILTER_LOOKS = 10;
 const FILTER_LOOK_MS = 100;
 
-type t_original = { srcset: string | null; sizes: string | null };
+// what Spotify gives a picture, and the srcset we left on it at the last sync
+type t_original =
+{
+	srcset: string | null;
+	sizes: string | null;
+	left: string | null;
+};
 
 export function shelf_make(breaker: t_breaker, world: t_shelf_world): t_shelf
 {
 	const bar = world.bar;
 	// the list last scaled: its scrolling moves the handles
 	let scaled: t_shelf_list | null = null;
-	// each shelf picture's own srcset / sizes before we first touched it
+	// each shelf picture's own srcset / sizes (Spotify's, as last seen)
 	const originals = new Map<t_shelf_img, t_original>();
 
 	// the pending look for Spotify's filter input, while its search opens
@@ -192,36 +198,72 @@ export function shelf_make(breaker: t_breaker, world: t_shelf_world): t_shelf
 			bar.field.value = filter.value();
 	};
 
-	// covers sharp at the shown size: images with a srcset get a `sizes`; a
-	// lone thumbnail is swapped for its 640 px file (keyed on the src, as
-	// rows are recycled on scroll)
+	// `value` as the attribute, null meaning none; written only on a change
+	const put = (img: t_shelf_img, name: "srcset" | "sizes",
+		value: string | null): void =>
+	{
+		if (img.getAttribute(name) === value)
+			return;
+		if (value === null)
+			img.removeAttribute(name);
+		else
+			img.setAttribute(name, value);
+	};
+
+	// covers sharp at the shown size: a known thumbnail is swapped for its
+	// 640 px file, any other keeps Spotify's own srcset; one with a srcset
+	// gets a `sizes` (keyed on the src, as rows are recycled on scroll)
 	const cover_sync = (img: t_shelf_img, want: string): void =>
 	{
 		const src = img.getAttribute("src") ?? "";
+		const now = img.getAttribute("srcset");
+		let own = originals.get(img);
 
+		/* 1. what Spotify gives it: as first seen, and again when the srcset
+		   is no longer the one we left (a recycled row, rendered anew) */
 		// (one tagged by an earlier instance is recorded as it stands: what
 		// it had before that is not known)
-		if (!originals.has(img))
+		if (!own)
 		{
-			originals.set(img, { srcset: img.getAttribute("srcset"),
-				sizes: img.getAttribute("sizes") });
+			own = { srcset: now, sizes: img.getAttribute("sizes"), left: now };
+			originals.set(img, own);
 		}
-		if (img.dataset.tuiSrc === src && img.getAttribute("sizes") === want)
+		else if (now !== own.left)
+			own.srcset = now;
+		else if (img.dataset.tuiSrc === src
+			&& img.getAttribute("sizes") === want)
 			return;
+		/* 2. the srcset it should have, and a `sizes` when it has one */
 		const big = images_big_src(src);
+		let srcset = own.srcset;
 
 		if (big)
-			img.setAttribute("srcset", `${big} 640w`);
-		else if (img.dataset.tuiSrc !== undefined && img.dataset.tuiSrc !== src
-			&& img.dataset.tuiOwnSet)
-			img.removeAttribute("srcset");
+			srcset = `${big} 640w`;
+		put(img, "srcset", srcset);
+		if (srcset !== null)
+			put(img, "sizes", want);
+		/* 3. our marks */
 		if (big)
 			img.dataset.tuiOwnSet = "1";
 		else
 			delete img.dataset.tuiOwnSet;
-		if (img.getAttribute("srcset") !== null)
-			img.setAttribute("sizes", want);
 		img.dataset.tuiSrc = src;
+		own.left = srcset;
+	};
+
+	// each picture gets back its own srcset / sizes, and loses our marks
+	const give_back = (): void =>
+	{
+		for (const [img, own] of originals)
+		{
+			// (a srcset Spotify wrote since the last sync is its own already)
+			if (img.getAttribute("srcset") === own.left)
+				put(img, "srcset", own.srcset);
+			put(img, "sizes", own.sizes);
+			delete img.dataset.tuiSrc;
+			delete img.dataset.tuiOwnSet;
+		}
+		originals.clear();
 	};
 
 	const sync = (): void =>
@@ -244,17 +286,23 @@ export function shelf_make(breaker: t_breaker, world: t_shelf_world): t_shelf
 
 		if (list.scale() !== v)
 			list.set_scale(v);
-		if (!k)
-			return;
-		scaled = list;
 		/* 3. the covers; rows scrolled away have nothing to give back */
-		const want = `${Math.round(COVER_PX * k)}px`;
-
 		for (const img of originals.keys())
 		{
 			if (!img.isConnected)
 				originals.delete(img);
 		}
+		// no longer a shelf: a picture that kept our srcset would go on
+		// showing that file when its row is recycled (srcset wins over src)
+		if (!k)
+		{
+			give_back();
+			scaled = null;
+			return;
+		}
+		scaled = list;
+		const want = `${Math.round(COVER_PX * k)}px`;
+
 		for (const img of list.images())
 			cover_sync(img, want);
 	};
@@ -272,20 +320,7 @@ export function shelf_make(breaker: t_breaker, world: t_shelf_world): t_shelf
 		wait = null;
 		bar.remove();
 		world.clear_scales();
-		for (const [img, o] of originals)
-		{
-			for (const name of ["srcset", "sizes"] as const)
-			{
-				const value = o[name];
-
-				if (value === null)
-					img.removeAttribute(name);
-				else
-					img.setAttribute(name, value);
-			}
-			delete img.dataset.tuiSrc;
-			delete img.dataset.tuiOwnSet;
-		}
+		give_back();
 	};
 
 	return { sync, missed: () => missed, dispose };

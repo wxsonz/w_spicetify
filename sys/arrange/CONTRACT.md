@@ -13,17 +13,16 @@ that are not the layout's: `--tui-hud-w` / `-h`, `--tui-player-w` and their
 saved values, and Spotify's own sidebar resizer input.
 
 ## Publishes (only through `index.ts`)
-- `t_arrange_rect`, `t_arrange_seg`, `t_arrange_handle`, `t_arrange_box`,
-  `t_arrange_metrics`, `t_arrange_title`, `t_arrange_sidebar`,
-  `t_arrange_drop`, `t_arrange_watch`: what it reads and writes on the page.
-- `t_arrange_world`: the page as those; `t_arrange_inputs`: what the wiring
-  gives the browser world.
+- `t_arrange_rect`, `t_arrange_seg`, `t_arrange_handle`, `t_arrange_title`:
+  what it reads and writes on the page.
+- `t_arrange_world`: the page as those, with its box of handles, drop target,
+  grid metrics, sidebar input and size watcher.
 - `t_arrange_layout`: what it asks of `sys/layout` (reads and requests only).
-- `t_arrange`: `{ soon, watch, dispose }`.
-- `arrange_make(breaker, world, layout, dissolver) -> t_arrange`.
+- `arrange_make(breaker, world, layout, dissolver) -> { soon, watch, dispose }`.
   - `soon()`: place the handles on the next frame (after `before_place`);
     `watch(el)`: place them again when this pane's size changes; `dispose()`.
-- `arrange_browser_world(owner_id, inputs) -> t_arrange_world`.
+- `arrange_browser_world(owner_id, inputs) -> t_arrange_world`; `inputs` is what
+  the wiring gives: the grid, `hud_up`, `block_pointer`, `before_place`.
 
 ## Uses
 - `core/layout`, `sys/breaker`, `sys/dissolve` (`play`), `sys/layout` (its

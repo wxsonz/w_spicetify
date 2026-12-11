@@ -12,7 +12,7 @@ selector list). The CSS text itself.
   `dissolve_ms`, `hud_h_px`, `hud_w_px`, `player_w_px`, `shifts` (each glyph's measured
   `translate` value, keyed by `sheet_glyph_key`).
 - `sheet_css(inputs) -> string`
-- `SHEET_ICONS`, `t_sheet_icon`: `[selector list, codepoint, size_px, extra css?]`.
+- `SHEET_ICONS`: rows of `[selector list, codepoint, size_px, extra css?]`.
 - `sheet_glyphs() -> {codepoint, size_px}[]`: every glyph the sheet draws, once each.
 - `sheet_glyph_key(codepoint, size_px) -> string`
 

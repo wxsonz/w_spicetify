@@ -15,11 +15,10 @@ and its timer, the observer of the page's root. On the page: `data-tui-area`,
   (computed), `all(selector)` (on the page), `watch(fn, options) -> stop` (a
   `MutationObserver` on `root`), `classify(el)`, `ramp()` (the painter's), `scanned()`
   (a batch was scanned).
-- `t_scan`: `{ tag_structure, tag_grid, queue_root, dispose }`.
-- `scan_make(breaker, world, owner_id) -> t_scan`: starts watching and queues `root`.
-  `owner_id` is the id of our own pane, never painted.
+- `scan_make(breaker, world, owner_id) -> { tag_structure, tag_grid, queue_root,
+  dispose }`: starts watching and queues `root`. `owner_id` is the id of our own pane,
+  never painted.
 - `scan_browser_world(grid, paint, scanned) -> t_scan_world`: the real one.
-- `SCAN_DELAY_MS`: 250.
 
 ## Uses
 - `sys/breaker` (`guard`, `later`), `sys/paint` (the type of an element to classify),

@@ -27,9 +27,9 @@ host selector, the hovered chain, and the hosts dissolving out (`leaving`).
   returns the undo), `is_sheet_link(target)`, `event_el(event)`, `doc`, `root`,
   `clear_marks()` (take `data-tui-leave` off everything), `stop()` (the sheet off the
   page), `report_stats(rules, kills)`.
-- `t_hover`: `{ probe_soon, navigated, dispose }`.
-- `hover_make(breaker, world, duration_ms) -> t_hover`: reads the sheets 300 ms later
-  and writes the sheet at once (highlights and bump kills only, until then).
+- `hover_make(breaker, world, duration_ms) -> { probe_soon, navigated, dispose }`: reads
+  the sheets 300 ms later and writes the sheet at once (highlights and bump kills only,
+  until then).
   - `probe_soon()`: probe the candidates again soon (300 ms), when the page changed or
     the last probe is more than 1500 ms old.
   - `navigated()`: a navigation: candidates found not hidden are probed again, the probe
@@ -39,8 +39,8 @@ host selector, the hovered chain, and the hosts dissolving out (`leaving`).
     sheet comes off, the head is no longer watched.
 - `hover_browser_world(owner_id, report_stats) -> t_hover_world`: the real one (it puts
   the sheet `#<owner_id>-dis` in the page head when made; the counters are the wiring's).
-- `HOVER_HL_HOSTS`, `HOVER_HAND`: the highlight hosts, and the reveals the sheet walk
-  cannot see (data, FLOW-4).
+- `HOVER_HAND`: the reveals the sheet walk cannot see (data, FLOW-4; the highlight hosts
+  are a table in `hover.ts`).
 
 ## Uses
 - `sys/breaker` (`later`, `cancel`, `guard`, `on`, `is_dead`), through its `index.ts`.

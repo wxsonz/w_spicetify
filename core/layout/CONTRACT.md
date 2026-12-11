@@ -10,16 +10,16 @@ Nothing stored: pure functions over the trees and sizes it is given.
 - `LEAVES`, `AREA`, `NUM`, `LAYOUT_DEFAULT`: the panes (`lib main right hud player`), the
   grid area name and the `[n]` number of each, and Spotify's own arrangement as a tree.
   All frozen, typed read-only (FLOW-1).
-- `t_leaf`, `t_tree`, `t_rect`, `t_box`, `t_track`, `t_sizes`, `t_edge`, `t_compiled`,
-  `t_takeover` (types; a tree's nodes are read-only: every function returns a new tree).
-- `layout_is_leaf(n) -> boolean`: n is a pane, not a split.
+- `t_leaf`, `t_tree`, `t_box`, `t_track`, `t_sizes`, `t_edge`, `t_compiled` (types; a
+  tree's nodes are read-only: every function returns a new tree).
 - `layout_valid(x) -> boolean`: x is a tree holding each pane exactly once.
 - `layout_prune(tree, keep) -> t_tree | null`: the tree without the panes `keep` refuses.
 - `layout_moved(tree, id, target, edge) -> t_tree`: `id` docked on `edge` (`l r t b`) of
   `target` (a pane, or `null` for the whole window), or swapped with it (`edge = "swap"`).
 - `layout_compile(tree, sizes) -> t_compiled`: each pane's box on a lattice of halvings, the
   column and row tracks, which pane each cell holds, and the `grid-template` text.
-- `layout_takeover(compiled) -> t_takeover | null`: where the expanded now-playing view goes.
+- `layout_takeover(compiled) -> { box, covers } | null`: where the expanded now-playing
+  view goes, and the panes it covers.
 - `layout_staged(tree) -> t_tree`: the arrangement while that view is up (stage mode), to
   be compiled in the saved tree's place and never stored.
 - `layout_grid_area(compiled, box) -> string`: a box as `grid-area` lines (after the

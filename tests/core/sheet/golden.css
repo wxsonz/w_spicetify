@@ -37,7 +37,7 @@ input, textarea { caret-color: var(--tui-hot); caret-shape: block; }
 a[href^="/artist/"], a[href^="spotify:artist:"] { color: var(--tui-cyan) !important; }
 a[href^="/album/"], a[href^="spotify:album:"] { color: var(--tui-magenta) !important; }
 [aria-label="Explicit"], [title="Explicit"] { background: transparent !important; color: var(--tui-red) !important; border: 1px solid var(--tui-red) !important; }
-[data-testid="tracklist-row"] [aria-colindex="1"], [data-testid="playback-position"], [data-testid="playback-duration"] { color: var(--tui-dim) !important; }
+[data-testid="tracklist-row"] [aria-colindex="1"] { color: var(--tui-dim) !important; }
 
 /* ---- shape: square, flat, no shadows, no motion ---- */
 *, *::before, *::after { border-radius: 0 !important; transition: none !important; }
@@ -92,7 +92,6 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
 /* [5] player as a column: progress is a meter down the left side (filling top to bottom), volume a fader up the
    right (filling bottom to top); between them the cover (big, sharp), the title, the transport keys and the other keys */
 [data-tui-pane="5"][data-tui-orient="col"] { width: var(--tui-player-w); }
-[data-tui-pane="5"][data-tui-orient="col"] > .tui-frame { inset: 12px 8px 4px; }
 [data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-bar"] { position: absolute !important; inset: 14px 9px 5px !important; top: 14px !important;
   width: auto !important; height: auto !important; min-width: 0 !important; }
 [data-tui-pane="5"][data-tui-orient="col"] [data-testid="now-playing-bar"] > div { flex-direction: column !important; align-items: center !important; justify-content: center !important;
@@ -242,6 +241,12 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"]:hover [class*="list-row__header-side"]:not([class*="flex"]) { outline-color: var(--tui-hot); }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"]:hover [class*="list-row__column"] > :first-child * { color: var(--tui-hot) !important; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__header-side"] :is(div, img) { width: 100% !important; height: 100% !important; }
+/* expanded: a click on a card opens it. Spotify's hover layer over the cover (positioned, so above the row's click
+   layer) lets clicks through; only its play glyph takes them, as a 24px key in the middle (it was 48px in a corner) */
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__header-side"] div { pointer-events: none !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__header-side"] button {
+  pointer-events: auto !important; position: absolute !important; inset: 0 !important; margin: auto !important; padding: 0 !important;
+  width: min(24px, 100%) !important; height: min(24px, 100%) !important; min-width: 0 !important; min-height: 0 !important; min-inline-size: 0 !important; min-block-size: 0 !important; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__header"]:not([class*="header-side"]) { width: 100% !important; min-width: 0; justify-content: center; text-align: center; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__column"] { width: 100% !important; min-width: 0; align-items: center; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] [class*="list-row__column"] > * { display: block !important; max-width: 100%; min-width: 0;

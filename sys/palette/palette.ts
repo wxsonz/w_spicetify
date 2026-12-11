@@ -4,7 +4,7 @@ import type { t_breaker } from "../breaker/index.ts";
 import { palette_from_theme } from "../../core/palette/index.ts";
 import type { t_palette } from "../../core/palette/index.ts";
 
-export type t_style_target =
+type t_style_target =
 {
 	setProperty: (name: string, value: string) => void;
 	removeProperty: (name: string) => unknown;
@@ -17,7 +17,7 @@ export type t_palette_world =
 	style: t_style_target;
 };
 
-export type t_palette_poller =
+type t_palette_poller =
 {
 	poll: () => Promise<void>;
 	start: () => void;

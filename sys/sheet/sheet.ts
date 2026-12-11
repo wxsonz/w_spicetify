@@ -5,17 +5,17 @@ import {
 } from "../../core/sheet/index.ts";
 import type { t_breaker } from "../breaker/index.ts";
 
-export type t_sheet_world =
+type t_sheet_world =
 {
 	measure: (codepoint: number, size_px: number) => string;
 	load_size: (name: "h" | "w" | "pw") => string | null;
 	add_style: (text: string) => () => void;
 };
 
-export type t_sheet_opts =
+type t_sheet_opts =
 	{ id: string; dot_px: number; dissolve_ms: number };
 
-export type t_sheet = { dispose: () => void };
+type t_sheet = { dispose: () => void };
 
 export function sheet_make(breaker: t_breaker, world: t_sheet_world,
 	opts: t_sheet_opts): t_sheet

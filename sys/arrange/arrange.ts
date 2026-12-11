@@ -44,7 +44,7 @@ export type t_arrange_box =
 };
 
 // the grid's computed tracks, gaps, and where its content starts
-export type t_arrange_metrics =
+type t_arrange_metrics =
 {
 	cols: number[];
 	rows: number[];
@@ -61,7 +61,7 @@ export type t_arrange_title =
 	capture: (pointer_id: number) => void;
 };
 
-export type t_arrange_sidebar =
+type t_arrange_sidebar =
 	{ min: string; max: string; set: (px: number) => void };
 
 export type t_arrange_drop =
@@ -71,7 +71,7 @@ export type t_arrange_drop =
 	remove: () => void;
 };
 
-export type t_arrange_watch =
+type t_arrange_watch =
 	{ observe: (el: t_layout_el) => void; stop: () => void };
 
 export type t_arrange_world =
@@ -109,7 +109,7 @@ export type t_arrange_layout = Pick<t_layout, "tree" | "sizes" | "last_grid"
 	| "host_of" | "apply" | "set_tree" | "pin_size" | "save_sizes"
 	| "drop_size">;
 
-export type t_arrange =
+type t_arrange =
 {
 	soon: () => void;
 	watch: (el: t_layout_el) => void;

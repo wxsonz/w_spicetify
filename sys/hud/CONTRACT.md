@@ -6,22 +6,22 @@ its server answers, and the player-bar button and Ctrl+Alt+H that show and hide 
 
 ## Owns
 Per value (no module state): `shown` (also kept by the world, `tui-hud:shown`),
-`offline`, `collapsed`, `probing`, `aliveAt`, the grace timer, the iframe, the button.
+`offline`, `collapsed`, `probing`, `aliveAt`, `disposed`, the grace timer, the iframe,
+the button.
 
 ## Publishes (only through `index.ts`)
-- `t_hud_frame`: the iframe: `remove()`, `set_pointer(on)` (take pointer events or not).
-- `t_hud_class`: `"offline" | "collapsed"`, the pane classes that hide it.
-- `t_hud_view`: the pane on the page: `el` (what dissolves; the pane element),
-  `set_class(name, on)` for `"offline"` / `"collapsed"`, `open_frame()` (the iframe in
-  the pane; the "connecting…" line hides), `dock()` (into Spotify's grid if not there),
-  `stop()` (dispose: take the dissolve classes off and the pane off the page).
-- `t_hud_button`: the player-bar button: `set_active(on)`, `remove()` (may throw).
 - `t_hud_world`: `now_ms()`, `probe()` (resolves when the HUD server answers, rejects
   when not, within 3 s), `load_shown()`, `save_shown(on)`, `view`, `make_button(on_click,
-  active)` (`null` when Spicetify has none), `key_target` (where Ctrl+Alt+H is heard),
-  `on_layout()` (the panes changed: lay them out again).
-- `t_hud`: `{ el, is_shown, is_up, show, start, tick, block_pointer, dock, dispose }`.
-- `hud_make(breaker, world, dissolver) -> t_hud`.
+  active)` (the player-bar button: `set_active(on)`, `remove()`, which may throw; `null`
+  when Spicetify has none), `key_target` (where Ctrl+Alt+H is heard), `on_layout()` (the
+  panes changed: lay them out again).
+  - `view`, the pane on the page: `el` (what dissolves; the pane element),
+    `set_class(name, on)` for `"offline"` / `"collapsed"` (the classes that hide it),
+    `open_frame()` (the iframe in the pane, with `remove()` and `set_pointer(on)`: take
+    pointer events or not; the "connecting…" line hides), `dock()` (into Spotify's grid
+    if not there), `stop()` (dispose: the dissolve classes and the pane off the page).
+- `hud_make(breaker, world, dissolver) -> { el, is_shown, is_up, show, start, tick,
+  block_pointer, dock, dispose }`.
   - `show(on)`: show or hide (dissolving); `start()`: connect if shown (the first run);
     `tick()`: each second: connect if shown and not connected, else check the server;
     `is_up()`: neither collapsed nor offline; `block_pointer(on)`: the iframe ignores the
@@ -29,7 +29,6 @@ Per value (no module state): `shown` (also kept by the world, `tui-hud:shown`),
 - `hud_browser_world(id, hud_url, grid, on_layout) -> t_hud_world`: the real one.
 - `hud_url_checked(text, fallback) -> string`: the HUD URL from settings, or `fallback`
   when it is empty or not an http(s) URL (CODE-6: checked at the edge).
-- `HUD_ALIVE_MS`: 5000. `HUD_GRACE_MS`: 10000.
 
 ## Uses
 - `sys/breaker` (`on`, `later`, `cancel`), `sys/dissolve` (`play`), through their `index.ts`.
@@ -57,6 +56,8 @@ Per value (no module state): `shown` (also kept by the world, `tui-hud:shown`),
 - **B8** A HUD shown at the start is online (in the layout, its "connecting" line
   showing) before any probe answers; with no answer in 10 s it goes offline. A hidden one
   starts offline.
+- **B9** A probe that answers (or fails) after `dispose` changes nothing: no iframe, no
+  class, no layout.
 
 ## Rules here
 - The page, the server and Spicetify are reached only through the world.

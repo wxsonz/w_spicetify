@@ -13,9 +13,8 @@ observer of `<html>`. On the page: `data-tui-overlay`, `data-tui-gone`, `data-tu
 `--tui-player-w` a resize set on `<html>`.
 
 ## Publishes (only through `index.ts`)
-- `t_layout_el` (what it reads and writes on an element), `t_layout_inputs` (what the
-  wiring gives the browser world), `t_layout_grid` (`{ box, colT, rowT, cellAt(col,
-  row) }`, the last compiled grid), `t_layout` (the value below).
+- `t_layout_el` (what it reads and writes on an element), `t_layout_grid` (`{ box, colT,
+  rowT, cellAt(col, row) }`, the last compiled grid), `t_layout` (the value below).
 - `t_layout_world`: `grid()`, `pane` (the HUD's element), `hud_up()`, `by_id(id)`,
   `grid_area(el)` (computed), `root` (`<html>`), `watch_root(fn)` (calls `fn` with the
   attribute names that changed; returns the undo), `load(name)` / `save(name, text)`
@@ -33,7 +32,8 @@ observer of `<html>`. On the page: `data-tui-overlay`, `data-tui-gone`, `data-tu
   - `host_of(leaf)`: the grid child that carries a pane, or `null`.
   - `npv_takeover()`: the expanded now-playing view's element while it is up.
   - `check_npv()`: lay out soon if the view came or went since the last layout.
-- `layout_browser_world(owner_id, inputs)`: the real world; adds `#<owner_id>-layout`.
+- `layout_browser_world(owner_id, inputs)`: the real world (`inputs`: what the wiring
+  gives it); adds `#<owner_id>-layout`.
 
 ## Uses
 - `core/layout`, `sys/breaker` (`guard`, `later`, `next_frame`, `runaway`), `sys/dissolve`

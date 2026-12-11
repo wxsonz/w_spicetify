@@ -41,7 +41,7 @@ export type t_paint_computed =
 	readonly content: string;
 };
 
-export type t_paint_watch =
+type t_paint_watch =
 {
 	observe: (el: t_paint_el) => void;
 	forget: () => void;
@@ -58,7 +58,7 @@ export type t_paint_world =
 	after_redo: () => void;
 };
 
-export type t_paint =
+type t_paint =
 {
 	classify: (el: t_paint_el) => void;
 	ramp: () => void;
@@ -448,12 +448,24 @@ export function paint_make(breaker: t_breaker, world: t_paint_world): t_paint
 				classify(el, true);
 			}
 		}
+
+		/* 3. what left the page is let go: kept, every page ever shown would
+		   stay in memory behind its dithered elements */
+		for (const el of [...touched])
+		{
+			if (el.isConnected)
+				continue;
+			unput(el);
+			seen.delete(el);
+		}
 		watch.forget();
 	}
 
+	// (the images are the old page's colours: each is ~19 kB of text)
 	const navigated = (): void =>
 	{
 		seen = new WeakSet();
+		images.clear();
 	};
 
 	const dispose = (): void =>

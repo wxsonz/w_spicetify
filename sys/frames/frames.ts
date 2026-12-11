@@ -7,7 +7,7 @@ import type { t_rgba } from "../../core/colour/index.ts";
 import type { t_breaker } from "../breaker/index.ts";
 import type { t_dissolver, t_dissolve_el } from "../dissolve/index.ts";
 
-export type t_frames_box =
+type t_frames_box =
 {
 	is_connected: () => boolean;
 	set_title: (html: string) => void;
@@ -40,7 +40,7 @@ export type t_frames_tinted =
 	is_in_page: () => boolean;
 };
 
-export type t_frames_main =
+type t_frames_main =
 {
 	header: () => t_frames_tinted | null;
 	// the elements big enough to be the page's coloured band
@@ -70,7 +70,7 @@ export type t_frames_bar =
 	clear: () => void;
 };
 
-export type t_frames_watch =
+type t_frames_watch =
 {
 	follow: (bar: t_frames_bar, title: t_frames_title | null) => void;
 	stop: () => void;
@@ -90,7 +90,7 @@ export type t_frames_world =
 	scroll_target: EventTarget;
 };
 
-export type t_frames =
+type t_frames =
 {
 	frame_all: () => void;
 	foot_soon: () => void;
@@ -99,7 +99,7 @@ export type t_frames =
 	dispose: () => void;
 };
 
-export type t_frames_inputs =
+type t_frames_inputs =
 {
 	grid: () => Element | null | undefined;
 	hud_el: () => HTMLElement;
@@ -267,16 +267,11 @@ export function frames_make(breaker: t_breaker, world: t_frames_world,
 		if (main)
 			tint = page_tint(main, bar);
 		let band: string | null = null;
-		let page: string | null = null;
 		if (tint)
-		{
 			band = colour_css(colour_over(BAR_SHADE, tint));
-			page = colour_css(tint);
-		}
 		if (main)
 		{
 			main.mark_photo();
-			main.set_var("--tui-page", page);
 			main.set_var("--tui-page-dark", band);
 		}
 		// a bar is inside the main view, so one implies the other
@@ -432,8 +427,9 @@ function frames_main_title(): string
 	let kind = "home";
 	if (path !== "/")
 		kind = path.split("/").filter(Boolean)[0] ?? "home";
+	// (a title is written as HTML: Spotify's text goes in escaped)
 	if (!["playlist", "album", "artist", "show", "episode"].includes(kind))
-		return kind;
+		return frames_escape(kind);
 	const heading = frames_find("#main-view [data-testid=\"entityTitle\"], "
 		+ "#main-view [data-testid=\"adaptiveEntityTitle\"], #main-view h1");
 	const name = (heading?.textContent ?? "").trim().toLowerCase();
@@ -513,7 +509,7 @@ function frames_browser_panes(inputs: t_frames_inputs): t_frames_pane[]
 		const aside = frames_find(
 			"aside[aria-label]:not([aria-label=\"Now playing bar\"])");
 		const label = aside?.getAttribute("aria-label") ?? "now playing";
-		return label.replace(/ view$/i, "").toLowerCase();
+		return frames_escape(label.replace(/ view$/i, "").toLowerCase());
 	};
 	const npv_title = (): string =>
 	{
@@ -597,7 +593,6 @@ function frames_browser_main(inputs: t_frames_inputs)
 		},
 		clear: () =>
 		{
-			mv.style.removeProperty("--tui-page");
 			mv.style.removeProperty("--tui-page-dark");
 			mv.removeAttribute("data-tui-photo");
 		},

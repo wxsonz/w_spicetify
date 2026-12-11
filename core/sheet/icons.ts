@@ -2,7 +2,7 @@
 // as a table (FLOW-4), and the stylesheet rules made from it.
 const NOW = '[data-testid="now-playing-bar"]';
 
-export type t_sheet_icon = readonly [
+type t_sheet_icon = readonly [
 	selector: string, codepoint: number, size_px: number, extra_css?: string,
 ];
 

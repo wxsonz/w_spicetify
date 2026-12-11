@@ -16,8 +16,8 @@ export type t_breaker_world =
 	report: (message: string, error?: unknown) => void;
 };
 
-export type t_listener = EventListenerOrEventListenerObject;
-export type t_listen_options = boolean | AddEventListenerOptions;
+type t_listener = EventListenerOrEventListenerObject;
+type t_listen_options = boolean | AddEventListenerOptions;
 
 export type t_breaker =
 {

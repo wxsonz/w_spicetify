@@ -1,4 +1,4 @@
-// tests for sys/paint, one per contract behaviour (B1..B9), on a fake page:
+// tests for sys/paint, one per contract behaviour (B1..B10), on a fake page:
 // elements with computed styles given as data, a style watcher that queues
 // every write as the real one does, and a breaker on a fake world (PROOF-9)
 import { test } from "node:test";
@@ -313,4 +313,29 @@ test("B9 a piece that left the ramp is a plain gradient again", () =>
 	r.page.main = el(r.page);
 	r.paint.ramp();
 	assert.equal(e.band.dataset.tuiD2, "rise");
+});
+
+test("B10 what left the page is let go, and classified afresh if back", () =>
+{
+	const r = rig();
+	const a = el(r.page, { backgroundImage: DOWN });
+	const b = el(r.page, { backgroundImage: DOWN, position: "static" });
+	r.paint.classify(a);
+	r.paint.classify(b);
+	a.live = false;
+	b.live = false;
+	r.paint.ramp();
+	for (const x of [a, b])
+	{
+		assert.deepEqual([...x.props.keys()], []);
+		assert.deepEqual(Object.keys(x.dataset), []);
+	}
+	r.page.deliver();
+	assert.equal(r.f.jobs.size, 0, "letting go is not news");
+	// no longer ours: a rewrite of its style is not followed
+	r.rewrite(a, "rgb(200, 0, 0)");
+	assert.equal(r.f.jobs.size, 0);
+	a.live = true;
+	r.paint.classify(a);
+	assert.equal(a.dataset.tuiD2, "rise");
 });

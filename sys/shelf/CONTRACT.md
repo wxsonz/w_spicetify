@@ -6,7 +6,7 @@ scale, and the header bar (filter field, sort key) standing in for Spotify's.
 
 ## Owns
 Per value (no module state): the list last scaled, each shelf picture's own
-`srcset` / `sizes` from before we first touched it, the pending look for Spotify's
+`srcset` / `sizes` (Spotify's, as last seen), the pending look for Spotify's
 filter and the `missed` count. On the page: `--tui-shelf-k` on the
 list, `srcset` / `sizes` / `data-tui-src` / `data-tui-own-set` on shelf pictures, and the
 bar (`.tui-libbar`).
@@ -14,26 +14,26 @@ bar (`.tui-libbar`).
 ## Publishes (only through `index.ts`)
 - `t_shelf_img`: a shelf `<img>`: `dataset`, `isConnected`, `getAttribute`,
   `setAttribute`, `removeAttribute`.
-- `t_shelf_list`: the library's list: `height_px()`, `scale()` / `set_scale(v)`
-  (`--tui-shelf-k`; `""` takes it off), `images()`, `contains(target)`.
-- `t_shelf_filter`: Spotify's filter input: `value()`, `type(text)` (as a user edit).
-- `t_shelf_lib`: the library pane: `is_row()`, `is_mini()`, `list()`, `has_head()`,
-  `mount_bar()` (our bar at the end of its header), `filter()`, `open_search()`
-  (presses Spotify's "Search in Your Library"; `false` when it is not there), `sort()`
-  (`{ label, click }`), `minimize()` (Spotify's "Minimize Your Library", when it is there).
-- `t_shelf_bar`: our bar: `field` (a `value` and its events), `sort_key` (its events),
-  `set_sort_label(text)`, `is_typing()`, `focus()`, `remove()`.
 - `t_shelf_world`: `lib()` (or `null`), `bar`, `scroll_target`, `clear_scales()`
   (every `--tui-shelf-k` on the page), `on_scrolled()` (the shelf scrolled).
-- `t_shelf`: `{ sync, missed, dispose }`; `missed()` counts texts Spotify never got.
-  `shelf_make(breaker, world) -> t_shelf`.
+  - `lib()`, the library pane: `is_row()`, `is_mini()`, `list()`, `has_head()`,
+    `mount_bar()` (our bar at the end of its header), `filter()` (Spotify's filter
+    input: `value()`, `type(text)` as a user edit), `open_search()` (presses Spotify's
+    "Search in Your Library"; `false` when it is not there), `sort()` (`{ label,
+    click }`), `minimize()` (Spotify's "Minimize Your Library", when it is there).
+  - `list()`, the library's list: `height_px()`, `scale()` / `set_scale(v)`
+    (`--tui-shelf-k`; `""` takes it off), `images()`, `contains(target)`.
+  - `bar`, our bar: `field` (a `value` and its events), `sort_key` (its events),
+    `set_sort_label(text)`, `is_typing()`, `focus()`, `remove()`.
+- `shelf_make(breaker, world) -> { sync, missed, dispose }`; `missed()` counts texts
+  Spotify never got.
 - `shelf_browser_world(host, on_scrolled) -> t_shelf_world`: the real one; `host()` is
   the library's pane.
 
 ## Uses
 - `sys/breaker` (`on`, `later`, `cancel`), `core/images` (`images_big_src`), through their `index.ts`.
-- From the wiring: the library's pane (layout's `hostOf("lib")`) and what to do when the
-  shelf scrolls (layout's `handlesSoon`). `data-tui-orient` / `data-tui-mini` on the
+- From the wiring: the library's pane (layout's `host_of("lib")`) and what to do when the
+  shelf scrolls (arrange's `soon`). `data-tui-orient` / `data-tui-mini` on the
   pane are layout's; read only.
 
 ## Behaviours (one test each)
@@ -54,13 +54,19 @@ bar (`.tui-libbar`).
 - **B9** Typing in the field types into Spotify's filter; Escape empties a non-empty
   field and the filter, and stops there.
 - **B10** The sort key clicks Spotify's sort button.
-- **B11** A scroll inside the scaled list calls `on_scrolled`; any other does not.
+- **B11** A scroll inside the scaled list calls `on_scrolled`; any other does not, nor one
+  in a list that is no longer scaled.
 - **B12** Text typed while Spotify's filter is not on the page opens Spotify's search
   once, and when the input appears gets the field's text of that moment; our field keeps
   the focus it had, and is not overwritten meanwhile (B8). Emptying opens nothing.
 - **B13** No search button, or no input within 1 s (10 looks, 100 ms apart): nothing is
   typed and `missed` goes up by one; the next text tries again.
 - **B14** `dispose` ends a wait.
+- **B15** When the library stops being a row, `sync` gives its pictures back as `dispose`
+  does (B3, B4): one keeping our `srcset` would show that file for whatever its row holds
+  next.
+- **B16** A `srcset` Spotify writes on a picture we touched (its row recycled) is from
+  then on the one given back, never the first one seen.
 
 ## Rules here
 - Spotify's DOM is React's: only our bar is added; its nodes are tagged, never moved.

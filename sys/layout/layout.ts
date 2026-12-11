@@ -34,7 +34,7 @@ export type t_layout_el =
 	toggleAttribute(name: string, on: boolean): unknown;
 };
 
-export type t_layout_name = "layout" | "sizes" | "npv";
+type t_layout_name = "layout" | "sizes" | "npv";
 
 export type t_layout_world =
 {
@@ -56,7 +56,7 @@ export type t_layout_world =
 	sized: (el: t_layout_el) => void;
 };
 
-export type t_layout_inputs = Pick<t_layout_world,
+type t_layout_inputs = Pick<t_layout_world,
 	"grid" | "pane" | "hud_up" | "npv_changed" | "applied" | "sized">;
 
 export type t_layout_grid =

@@ -152,10 +152,11 @@ function rig()
 		scroll_target: scroll,
 	};
 	const frames = frames_make(brk, world, dissolver);
+	// the tint as the page shows it: under the bar's 0.6 black shade
 	const tint = (): string | undefined =>
 	{
 		frames.top_bar();
-		return page.vars.get("--tui-page");
+		return page.vars.get("--tui-page-dark");
 	};
 	return { f, brk, frames, lib, npv, at, text, page, bar, title, seen,
 		scroll, tint };
@@ -219,22 +220,22 @@ test("B4 a text that throws is empty, the rest are filled", () =>
 test("B5 where the tint comes from", () =>
 {
 	const r = rig();
-	assert.equal(r.tint(), "rgba(16,32,48,1)");
+	assert.equal(r.tint(), "rgba(6,13,19,1)");
 	r.f.now.ms = 5000;
 	const faint = tinted("rgba(9, 9, 9, 0.5)");
-	const band = tinted("rgb(1, 2, 3)");
+	const band = tinted("rgb(10, 20, 30)");
 	r.page.list = [faint.el, band.el];
-	assert.equal(r.tint(), "rgba(1,2,3,1)");
-	band.t.colour = "rgb(4, 5, 6)";
+	assert.equal(r.tint(), "rgba(4,8,12,1)");
+	band.t.colour = "rgb(40, 50, 60)";
 	r.page.list = [];
-	assert.equal(r.tint(), "rgba(4,5,6,1)");
-	r.page.header = tinted("rgb(7, 8, 9)").el;
-	assert.equal(r.tint(), "rgba(7,8,9,1)");
+	assert.equal(r.tint(), "rgba(16,20,24,1)");
+	r.page.header = tinted("rgb(70, 80, 90)").el;
+	assert.equal(r.tint(), "rgba(28,32,36,1)");
 	r.page.header = null;
 	r.bar.state.base = "nothing";
 	r.page.bar = r.bar.bar;
 	band.t.in_page = false;
-	assert.notEqual(r.tint(), "rgba(4,5,6,1)");
+	assert.notEqual(r.tint(), "rgba(16,20,24,1)");
 });
 
 test("B6 a fruitless search waits 2 s, or for a navigation", () =>

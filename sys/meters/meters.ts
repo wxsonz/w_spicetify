@@ -5,7 +5,7 @@ import type { t_breaker } from "../breaker/index.ts";
 export type t_meters_event =
 	"onprogress" | "songchange" | "onvolume" | "onplaypause";
 
-export type t_meters_player =
+type t_meters_player =
 {
 	duration_ms: () => number;
 	progress_ms: () => number;
@@ -39,7 +39,7 @@ export type t_meters_host =
 	set_cover: (value: string) => void;
 };
 
-export type t_meters_bar =
+type t_meters_bar =
 {
 	play_label: () => string;
 	// null takes the tag off
@@ -56,7 +56,7 @@ export type t_meters_world =
 	bar: () => t_meters_bar | null;
 };
 
-export type t_meters =
+type t_meters =
 {
 	place: () => void;
 	sync_bar: () => void;

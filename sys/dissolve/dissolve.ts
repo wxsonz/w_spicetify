@@ -10,15 +10,15 @@ export type t_dissolve_el =
 	};
 };
 
-export type t_dissolve_world =
+type t_dissolve_world =
 {
 	reduced_motion: () => boolean;
 	restart: (el: t_dissolve_el) => void;
 };
 
-export type t_dissolve_dir = "in" | "out";
+type t_dissolve_dir = "in" | "out";
 
-export type t_dissolve_opts = { extra?: string[]; after?: () => void };
+type t_dissolve_opts = { extra?: string[]; after?: () => void };
 
 export type t_dissolver =
 {
@@ -28,7 +28,7 @@ export type t_dissolver =
 	dispose: () => void;
 };
 
-export const DISSOLVE_MARGIN_MS = 20;
+const DISSOLVE_MARGIN_MS = 20;
 
 type t_playing = { t: number; cls: string[] };
 

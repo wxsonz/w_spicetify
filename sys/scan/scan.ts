@@ -19,7 +19,7 @@ export type t_scan_el =
 	removeAttribute: (name: string) => void;
 };
 
-export type t_scan_added = { addedNodes: Iterable<t_scan_el> };
+type t_scan_added = { addedNodes: Iterable<t_scan_el> };
 
 export type t_scan_world =
 {
@@ -34,7 +34,7 @@ export type t_scan_world =
 	scanned: () => void;
 };
 
-export type t_scan =
+type t_scan =
 {
 	tag_structure: () => void;
 	tag_grid: () => void;
@@ -42,7 +42,7 @@ export type t_scan =
 	dispose: () => void;
 };
 
-export const SCAN_DELAY_MS = 250;
+const SCAN_DELAY_MS = 250;
 
 export function scan_make(breaker: t_breaker, world: t_scan_world,
 	owner_id: string): t_scan

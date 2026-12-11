@@ -1,4 +1,4 @@
-// tests for sys/shelf, one per contract behaviour (B1..B14), on a fake
+// tests for sys/shelf, one per contract behaviour (B1..B16), on a fake
 // library pane and bar (PROOF-9)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,6 +12,9 @@ import { fake_breaker_world } from "../fake_world.ts";
 const SMALL = "spotify:image:ab67616d000011eb0123456789abcdef01234567";
 const BIG = "https://i.scdn.co/image/ab67616d0000b2730123456789abcdef01234567";
 const OTHER = "https://mosaic.scdn.co/60/whatever";
+const SMALL_2 = "spotify:image:ab67616d000011ebfedcba9876543210fedcba98";
+const BIG_2 = "https://i.scdn.co/image/"
+	+ "ab67616d0000b273fedcba9876543210fedcba98";
 
 type t_img = t_shelf_img & { attrs: Map<string, string> };
 
@@ -295,6 +298,11 @@ test("B11 only a scroll of the scaled list is reported", () =>
 	assert.equal(scroll(), 1);
 	r.scroll_target.scrolled = null;
 	assert.equal(scroll(), 0);
+	// a column again: its list is no longer the scaled one
+	r.scroll_target.scrolled = r.inside;
+	r.state.row = false;
+	r.shelf.sync();
+	assert.equal(scroll(), 0);
 });
 
 function type(r: ReturnType<typeof rig>, text: string): void
@@ -362,4 +370,46 @@ test("B14 dispose ends a wait", () =>
 	type(r, "a");
 	r.shelf.dispose();
 	assert.equal(r.f.jobs.size, 0);
+});
+
+test("B15 a library that left the row gives its pictures back", () =>
+{
+	const bare = img({ src: SMALL });
+	const full = img({ src: OTHER, srcset: "a 1x" });
+	const gone = img({ src: SMALL });
+	const r = rig([bare, full, gone]);
+	r.shelf.sync();
+	gone.isConnected = false;
+	r.state.row = false;
+	r.shelf.sync();
+	assert.deepEqual([...bare.attrs], [["src", SMALL]]);
+	assert.deepEqual([...full.attrs], [["src", OTHER], ["srcset", "a 1x"]]);
+	assert.deepEqual(bare.dataset, {});
+	assert.deepEqual(full.dataset, {});
+	assert.equal(gone.attrs.get("srcset"), `${BIG} 640w`, "B4");
+	// a row again: sharp again, and dispose still knows what they had
+	r.state.row = true;
+	r.shelf.sync();
+	assert.equal(bare.attrs.get("srcset"), `${BIG} 640w`);
+	r.shelf.dispose();
+	assert.deepEqual([...bare.attrs], [["src", SMALL]]);
+});
+
+test("B16 a recycled row gives back the srcset Spotify wrote last", () =>
+{
+	const synced = img({ src: SMALL, srcset: "a 1x" });
+	const late = img({ src: SMALL, srcset: "a 1x" });
+	const r = rig([synced, late]);
+	r.shelf.sync();
+	// Spotify renders the next item into the row: its src, its own srcset
+	synced.attrs.set("src", SMALL_2);
+	synced.attrs.set("srcset", "b 1x");
+	r.shelf.sync();
+	assert.equal(synced.attrs.get("srcset"), `${BIG_2} 640w`);
+	// and into this one after our last look
+	late.attrs.set("src", SMALL_2);
+	late.attrs.set("srcset", "b 1x");
+	r.shelf.dispose();
+	assert.equal(synced.attrs.get("srcset"), "b 1x");
+	assert.equal(late.attrs.get("srcset"), "b 1x");
 });

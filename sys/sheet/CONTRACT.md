@@ -8,15 +8,13 @@ needs, and own the `<style>` element.
 Per value (no module state): the main `<style>` (`#<id>-css`).
 
 ## Publishes (only through `index.ts`)
-- `t_sheet_world`: `measure(codepoint, px)` (the `translate` value that centres
-  that glyph), `load_size(name)` (the saved text of `h`, `w` or `pw`, or
-  `null`), `add_style(text)` (puts the sheet in the page head; returns the
-  undo).
-- `t_sheet_opts`: `{ id, dot_px, dissolve_ms }`.
-- `t_sheet`: `{ dispose }`.
-- `sheet_make(breaker, world, opts) -> t_sheet`: writes the sheet at once.
+- `sheet_make(breaker, world, opts) -> { dispose }`: writes the sheet at once.
   (`breaker` is taken like every folder's, though nothing here waits.)
-- `sheet_browser_world(owner_id) -> t_sheet_world`: the real one.
+  - `world`: `measure(codepoint, px)` (the `translate` value that centres that
+    glyph), `load_size(name)` (the saved text of `h`, `w` or `pw`, or `null`),
+    `add_style(text)` (puts the sheet in the page head; returns the undo).
+  - `opts`: `{ id, dot_px, dissolve_ms }`.
+- `sheet_browser_world(owner_id)`: the real world.
 
 ## Uses
 `core/sheet` (`sheet_css`, `sheet_glyphs`, `sheet_glyph_key`), `sys/breaker`
