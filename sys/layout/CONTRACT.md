@@ -14,7 +14,7 @@ observer of `<html>`. On the page: `data-tui-overlay`, `data-tui-gone`, `data-tu
 
 ## Publishes (only through `index.ts`)
 - `t_layout_el` (what it reads and writes on an element), `t_layout_grid` (`{ box, colT,
-  rowT, cellAt(col, row) }`, the last compiled grid), `t_layout` (the value below).
+  rowT, cellAt(col, row) }`, the last compiled grid; B18), `t_layout` (the value below).
 - `t_layout_world`: `grid()`, `pane` (the HUD's element), `hud_up()`, `by_id(id)`,
   `grid_area(el)` (computed), `root` (`<html>`), `watch_root(fn)` (calls `fn` with the
   attribute names that changed; returns the undo), `load(name)` / `save(name, text)`
@@ -70,6 +70,8 @@ observer of `<html>`. On the page: `data-tui-overlay`, `data-tui-gone`, `data-tu
 - **B16** Saved as up at the start: the expand button is looked for every 250 ms and
   pressed once; not if the view is up already or nothing was saved.
 - **B17** No button within 10 s: given up.
+- **B18** While the view is up, `last_grid().cellAt` gives `right` for each cell of a pane
+  it covers (the view is `[3]` grown), so no border lies between them. Closed: as compiled.
 
 ## Rules here
 - Spotify's nodes are tagged, never moved: only the grid template changes.

@@ -260,8 +260,19 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 			.some((t) => t.filled && t.owner === "hud");
 		if (world.pane.hasAttribute("data-tui-fill") !== is_filled)
 			world.pane.toggleAttribute("data-tui-fill", is_filled);
+		// the open view is [3] grown over the panes it covers: their cells
+		// are its own, so no border runs between them (nothing to drag)
+		const take = layout_takeover(compiled);
+		const covers: readonly t_leaf[] = take?.covers ?? ["right"];
 		grid_now = { box, colT: compiled.cols, rowT: compiled.rows,
-			cellAt: (i, j) => compiled.cells[j][i] };
+			cellAt: (i, j) =>
+			{
+				const leaf = compiled.cells[j][i];
+
+				if (view && leaf && covers.includes(leaf))
+					return "right";
+				return leaf;
+			} };
 		const is_plain = is_default();
 		if (!is_plain)
 			tag_overlays(g);
@@ -271,8 +282,6 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 		/* 3. Spotify's takeovers, placed from the layout (not from its area
 		   names): the expanded view where core/layout puts it, the panes it
 		   covers hidden while it is up */
-		const take = layout_takeover(compiled);
-		const covers: readonly t_leaf[] = take?.covers ?? ["right"];
 		npv_follow(view);
 		for (const leaf of LEAVES)
 		{

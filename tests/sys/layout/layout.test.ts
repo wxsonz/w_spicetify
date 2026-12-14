@@ -1,4 +1,4 @@
-// tests for sys/layout, one per contract behaviour (B1..B12), on a fake root
+// tests for sys/layout, one per contract behaviour (B1..B18), on a fake root
 // grid, fake storage and a breaker on a fake world (PROOF-9)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -469,4 +469,29 @@ test("B17 no button in 10 s: given up", () =>
 	}
 	assert.equal(looks, 40);
 	assert.equal(r.button.pressed, 0);
+});
+
+test("B18 bug: no border between the panes the open view covers", () =>
+{
+	const r = rig({ layout: JSON.stringify(STRIP) });
+	const cells = (): Set<string | undefined> =>
+	{
+		const g = r.layout.last_grid()!;
+		const held = new Set<string | undefined>();
+		for (let j = 0; j < g.rowT.length; j++)
+		{
+			for (let i = 0; i < g.colT.length; i++)
+				held.add(g.cellAt(i, j));
+		}
+		return held;
+	};
+	r.layout.apply();
+	assert.deepEqual([...cells()].sort(),
+		["hud", "lib", "main", "player", "right"]);
+	r.npv(true);
+	r.layout.apply();
+	assert.deepEqual([...cells()].sort(), ["hud", "player", "right"]);
+	r.npv(false);
+	r.layout.apply();
+	assert.equal(cells().size, 5);
 });
