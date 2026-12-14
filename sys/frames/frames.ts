@@ -545,7 +545,9 @@ function frames_browser_panes(inputs: t_frames_inputs): t_frames_pane[]
 				return host(bar?.closest<HTMLElement>(".Root > div > div")
 					?? bar?.parentElement);
 			} },
-		{ n: 3, optional: true, host: () => host(inputs.npv()),
+		// (its status on top, by its shrink key: under it the staged HUD has
+		// its own in the same corner, one gap away)
+		{ n: 3, optional: true, top: true, host: () => host(inputs.npv()),
 			title: npv_title, foot: () => "⤡ to shrink" },
 		{ n: 2, optional: true, host: () => host(frames_lyrics(inputs)),
 			title: () => "lyrics", foot: () => "" },
