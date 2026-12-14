@@ -35,8 +35,10 @@ export function dissolve_rules(dot_px: number, dissolve_ms: number): string
 	return /* css */ `
 :root { --tui-dis: ${dissolve_ms}ms; }
 /* Spotify's own slides (View Transitions: the expanded now-playing view, the full library) are switched off: what
-   appears or vanishes dissolves instead (frameAll dissolves the view and what it uncovers) */
-::view-transition-group(*), ::view-transition-image-pair(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+   appears or vanishes dissolves instead (frameAll dissolves the view and what it uncovers). Not our own: the panes
+   gliding to a new arrangement (data-tui-glide, sys/layout) */
+html:not([data-tui-glide])::view-transition-group(*), html:not([data-tui-glide])::view-transition-image-pair(*),
+html:not([data-tui-glide])::view-transition-old(*), html:not([data-tui-glide])::view-transition-new(*) { animation: none !important; }
 @keyframes tui-dissolve-in { ${frames(dot_px, levels(1, 16))}\n100% { -webkit-mask-image: none; mask-image: none; } }
 @keyframes tui-dissolve-out { ${frames(dot_px, levels(15, 0))}\n100% { -webkit-mask-image: ${none}; mask-image: ${none}; } }
 @media (prefers-reduced-motion: no-preference) {

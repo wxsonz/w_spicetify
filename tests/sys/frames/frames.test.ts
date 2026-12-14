@@ -110,13 +110,14 @@ function rig()
 		list: [] as t_frames_tinted[], vars: new Map<string, string>(),
 		photo: false, bar: bar.bar as t_frames_bar | null,
 		title: title_value as t_frames_title | null };
-	const seen = { scans: 0, bars: 0, checks: 0, follows: 0,
+	const seen = { scans: 0, bars: 0, checks: 0, framed: 0, follows: 0,
 		watching: true };
 	const scroll = new EventTarget();
 	const world: t_frames_world =
 	{
 		panes,
 		check_layout: () => { seen.checks++; },
+		framed: () => { seen.framed++; },
 		count: (k) =>
 		{
 			if (k === "bar")
@@ -172,6 +173,7 @@ test("B1 a frame's texts are written only when they changed", () =>
 	r.frames.frame_all();
 	assert.deepEqual(r.lib.h.writes.slice(2), ["f 2"]);
 	assert.equal(r.seen.checks, 3);
+	assert.equal(r.seen.framed, 3);
 });
 
 test("B2 many scrolls make one footer update a frame", () =>

@@ -28,7 +28,7 @@ and its timer, the observer of the page's root. On the page: `data-tui-area`,
 - **B1** A burst of added nodes is one scan, 250 ms after the first; a node queued twice
   is scanned once, and a node added after a scan starts the next.
 - **B2** A node that left the page before its scan is skipped, as are nodes in a track
-  row or in our own pane, and rows under a scanned node.
+  row, in our own pane or in our library strip (`.tui-strip`), and rows under a scanned node.
 - **B3** Only added elements are news: the watch asks for `childList` and `subtree`
   alone (our attribute writes never come back), and text nodes queue nothing.
 - **B4** A scan tags, then classifies each root and its `div, section, header, a`, then

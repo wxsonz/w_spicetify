@@ -32,6 +32,7 @@ Differences from the book:
 - `core/colour/`: CSS colours read, mixed and written; a gradient as a two-colour dither choice
 - `core/palette/`: huewire's theme text → the six ANSI accent colours
 - `core/images/`: a Spotify thumbnail URL → the same picture at 640 px
+- `core/library/`: Spotify's library items → the cards a strip of them shows (kind, order, filter)
 - `core/sheet/`: the one stylesheet as text, and the icon table (CSS past 80 columns: decisions/002)
 - `sys/sheet/`: puts the stylesheet on the page: measures the glyphs, reads the saved sizes
 - `sys/breaker/`: the circuit breaker every observer, timer, frame and listener runs through
@@ -40,13 +41,18 @@ Differences from the book:
 - `sys/paint/`: Spotify's gradients as dithers of their own colours; an entity page's as one ramp
 - `sys/frames/`: the panes' `[n]` title and status borders, the top bar's band and the page tint
 - `sys/hover/`: Spotify's hover reveals dissolve, from the rules in its own stylesheets
-- `sys/hud/`: audio-hud docked as pane [4]: its pane, iframe, player-bar button and Ctrl+Alt+H
+- `sys/hud/`: audio-hud docked as pane [4]: its pane, iframe, its key and Ctrl+Alt+H
+- `sys/switch/`: the keys in the top bar: the HUD on or off, the library strip, and the preset arrangements
 - `sys/meters/`: the seek and volume meters and big cover of a standing player pane, and the
   bar's play and volume tags
 - `sys/layout/`: the saved split tree applied to Spotify's root grid, and the expanded view's cell
 - `sys/lyrics/`: the expanded view's lyrics kept on the line being sung, in any size of the view
 - `sys/arrange/`: the resize handles, title drag-to-dock and move keys, as requests to layout
 - `sys/shelf/`: the library in a row as a scaled shelf: 640 px covers, filter and sort bar
+- `sys/strip/`: the library in a row drawn by us from Spotify's library data, when its key is on
+  (a trial: decisions/006)
+- `sys/quiet/`: the pointer over Home's shortcut tiles kept from Spotify's hover handlers,
+  which redraw all of Home at each tile (decisions/007)
 - `sys/scan/`: tags Spotify's structure, and hands the nodes it adds to the painter in batches
 - `shared/spicetify.d.ts`: the `Spicetify` global, typed only as far as it is used
 - `shared/window.d.ts`: `window.__tuiHud` and its counters
@@ -61,7 +67,9 @@ Differences from the book:
   fetch, the page) is passed in as `t_<folder>_world`, so tests run on fakes (PROOF-9).
 - `Spicetify` is declared once, with only what `sys/` uses, in `shared/spicetify.d.ts`;
   add to it when a folder needs more, never `any`.
-- Spotify's DOM is React's: restyle and tag, never move or rebuild its nodes.
+- Spotify's DOM is React's: restyle and tag, never move or rebuild its nodes. What we draw
+  ourselves (the HUD's pane, the library strip) stands beside them (decisions/006). An
+  event may be kept from Spotify only where a decision says so (decisions/007).
 - Selectors: `data-testid`, aria labels, ids, grid area names. Never hashed class names.
 - Every observer, timer, frame, interval and listener goes through the circuit breaker
   (`guard`, `later`, `nextFrame`, `every`, `on`); `dispose` undoes everything it set.

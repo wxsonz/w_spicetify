@@ -1,8 +1,10 @@
-// tests for sys/palette, one per contract behaviour (B1..B5), with a fake
+// tests for sys/palette, one per contract behaviour (B1..B7), with a fake
 // fetch, a fake style target and a breaker on a fake world (PROOF-9)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { palette_make, PALETTE_POLL_MS } from "../../../sys/palette/index.ts";
+import {
+	palette_make, PALETTE_POLL_MS, PALETTE_HURRY_MS, PALETTE_HURRY_POLLS,
+} from "../../../sys/palette/index.ts";
 import type { t_palette_world } from "../../../sys/palette/index.ts";
 import { breaker_make } from "../../../sys/breaker/index.ts";
 import type { t_breaker_world, t_handle } from "../../../sys/breaker/index.ts";
@@ -27,6 +29,8 @@ type t_rig =
 	answer: { text: string | null };
 	dark: { on: boolean };
 	intervals: Map<t_handle, { fn: () => void; ms: number }>;
+	base: { changed: (() => void) | null };
+	clock: { ms: number };
 	make: () => ReturnType<typeof palette_make>;
 };
 
@@ -37,6 +41,8 @@ function rig(): t_rig
 	const answer: { text: string | null } = { text: theme("a") };
 	const dark = { on: true };
 	const intervals = new Map<t_handle, { fn: () => void; ms: number }>();
+	const base: { changed: (() => void) | null } = { changed: null };
+	const clock = { ms: 0 };
 	let next = 1;
 	const world: t_palette_world =
 	{
@@ -64,10 +70,18 @@ function rig(): t_rig
 				return props.delete(k);
 			},
 		},
+		watch_base: (fn) =>
+		{
+			base.changed = fn;
+			return () =>
+			{
+				base.changed = null;
+			};
+		},
 	};
 	const bw: t_breaker_world =
 	{
-		now_ms: () => 0,
+		now_ms: () => clock.ms,
 		set_timeout: () => next++,
 		clear_timeout: () => undefined,
 		set_interval: (fn, ms) =>
@@ -81,8 +95,9 @@ function rig(): t_rig
 		report: () => undefined,
 	};
 	const brk = breaker_make(bw, () => undefined);
-	const make = () => palette_make(brk, world, URL_);
-	return { world, props, log, answer, dark, intervals, make };
+	const make = () => palette_make(brk, world, URL_,
+		() => void log.push("on_base"));
+	return { world, props, log, answer, dark, intervals, base, clock, make };
 }
 
 const settle = (): Promise<void> => new Promise((r) => setImmediate(r));
@@ -152,6 +167,7 @@ test("B5 dispose stops the tick and removes the six properties", async () =>
 	p.dispose();
 	assert.equal(r.intervals.size, 0);
 	assert.equal(r.props.size, 0);
+	assert.equal(r.base.changed, null, "no longer watching");
 	const fresh = rig();
 	fresh.make().dispose();
 	assert.deepEqual(fresh.log, NAMES.map((n) => `remove --tui-${n}`),
@@ -174,4 +190,47 @@ test("B6 a poll that lands after dispose writes nothing", async () =>
 	await late;
 	assert.deepEqual(r.log, [], "no read of the scheme, no write");
 	assert.equal(r.props.size, 0);
+});
+
+test("B7 a recolour: repaint, and ask for the theme often", async () =>
+{
+	const r = rig();
+	const p = r.make();
+	p.start();
+	await settle();
+	const fast = (): { fn: () => void; ms: number } | undefined =>
+		[...r.intervals.values()].find((i) => i.ms === PALETTE_HURRY_MS);
+
+	// the colours change: the wiring is told, the theme asked for at once
+	r.log.length = 0;
+	r.base.changed?.();
+	await settle();
+	assert.deepEqual(r.log, ["on_base", `fetch ${URL_}`]);
+	assert.ok(fast(), "the fast poll runs");
+	// the scheme lands later: applied by the fast poll, which then stops
+	r.answer.text = theme("n");
+	fast()?.fn();
+	await settle();
+	assert.equal(r.props.get("--tui-red"), "dn9");
+	assert.equal(fast(), undefined, "calm again");
+	assert.equal(r.intervals.size, 1, "the slow tick is still there");
+
+	// a scheme that never changes: the fast poll gives up after its count
+	r.base.changed?.();
+	await settle();
+	const tick = fast();
+	for (let i = 1; i < PALETTE_HURRY_POLLS; i++)
+	{
+		r.clock.ms += PALETTE_HURRY_MS;
+		tick?.fn();
+	}
+	assert.ok(fast(), "one poll left");
+	r.clock.ms += PALETTE_HURRY_MS;
+	tick?.fn();
+	assert.equal(fast(), undefined, "given up");
+
+	// dispose stops a fast poll that is running
+	r.base.changed?.();
+	p.dispose();
+	assert.equal(r.intervals.size, 0);
 });

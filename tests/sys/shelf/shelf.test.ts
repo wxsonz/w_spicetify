@@ -1,4 +1,4 @@
-// tests for sys/shelf, one per contract behaviour (B1..B16), on a fake
+// tests for sys/shelf, one per contract behaviour (B1..B19), on a fake
 // library pane and bar (PROOF-9)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -49,6 +49,15 @@ function rig(images: t_img[] = [])
 		sort: "Recents, List view" as string | null,
 		filter: "" as string | null,
 		button: true,
+		// Spotify's rows are on the page (B17..B19 put them there)
+		rows: false,
+	};
+	// the box of Spotify's rows: where it is, and what it was told
+	const rows =
+	{
+		left: 80, scroller: { left: 80, top: 64 },
+		top: null as (() => number) | null, waking: false,
+		stands: 0, clears: 0,
 	};
 	const field = Object.assign(new EventTarget(), { value: "" });
 	const sort_key = new EventTarget();
@@ -69,6 +78,20 @@ function rig(images: t_img[] = [])
 				},
 				images: () => images,
 				contains: (t) => t === scroll_target.scrolled,
+				rows: () => !state.rows ? null : {
+					left: () => rows.left,
+					scroller: () => rows.scroller,
+					stood: () => rows.top !== null,
+					stand: (top) =>
+					{
+						rows.stands++;
+						rows.top = top;
+					},
+					set_waking: (on) =>
+					{
+						rows.waking = on;
+					},
+				},
 			}),
 			has_head: () => state.head,
 			mount_bar: () =>
@@ -114,10 +137,22 @@ function rig(images: t_img[] = [])
 		{
 			state.scale = "";
 		},
+		clear_stood: () =>
+		{
+			rows.clears++;
+			rows.top = null;
+			rows.waking = false;
+		},
 		on_scrolled: () => void log.push("scrolled"),
 	};
 	const shelf = shelf_make(brk, world);
-	return { shelf, state, log, field, sort_key, scroll_target, inside, f };
+	// the top the rows' box reports now; null while it reports its own
+	const top = (): number | null => rows.top ? rows.top() : null;
+
+	return {
+		shelf, state, log, field, sort_key, scroll_target, inside, f, rows,
+		top,
+	};
 }
 
 test("B1 only known thumbnail sizes get the 640 px picture", () =>
@@ -412,4 +447,58 @@ test("B16 a recycled row gives back the srcset Spotify wrote last", () =>
 	r.shelf.dispose();
 	assert.equal(synced.attrs.get("srcset"), "b 1x");
 	assert.equal(late.attrs.get("srcset"), "b 1x");
+});
+
+test("B17 the rows' box reports the top it would have standing upright", () =>
+{
+	const r = rig();
+	// no rows yet: nothing to stand
+	r.shelf.sync();
+	assert.equal(r.top(), null);
+	// a row 180 px tall: k = 2; the box is 2000 px along the strip, to
+	// the left of its scroller: 1000 px above its top, upright
+	r.state.rows = true;
+	r.shelf.sync();
+	r.rows.left = -1920;
+	assert.equal(r.top(), 64 - 1000);
+	// the strip resized: the k of the moment it is asked
+	r.state.height = 360;
+	r.shelf.sync();
+	assert.equal(r.top(), 64 - 500);
+	// stood once
+	assert.equal(r.rows.stands, 1);
+});
+
+test("B18 a box newly stood is woken until the second frame after", () =>
+{
+	const r = rig();
+	r.state.rows = true;
+	r.shelf.sync();
+	assert.equal(r.rows.waking, true);
+	r.f.fire_all();
+	assert.equal(r.rows.waking, true);
+	r.f.fire_all();
+	assert.equal(r.rows.waking, false);
+	// stood already: not woken again
+	r.shelf.sync();
+	assert.equal(r.rows.waking, false);
+	assert.equal(r.f.jobs.size, 0);
+});
+
+test("B19 a library that left the row, or a dispose, clears the stood", () =>
+{
+	const r = rig();
+	r.state.rows = true;
+	r.shelf.sync();
+	assert.notEqual(r.top(), null);
+	r.state.row = false;
+	r.shelf.sync();
+	assert.equal(r.top(), null);
+	// a row again: stood again; dispose clears it
+	r.state.row = true;
+	r.shelf.sync();
+	assert.notEqual(r.top(), null);
+	r.shelf.dispose();
+	assert.equal(r.top(), null);
+	assert.equal(r.rows.clears, 2);
 });

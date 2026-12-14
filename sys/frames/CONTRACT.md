@@ -8,8 +8,10 @@ Draw the borders' text and the page's colour around Spotify: each pane's frame
 Per value (no module state): each pane's frame and last texts, the pending
 footer and top-bar frames, the top bar followed and what was last made of it,
 the element whose fill tints the page and when a search last found none.
-On the page: `.tui-frame`, `data-tui-pane`, `data-tui-photo`, `--tui-page-dark`,
-`--tui-bar-c`, `.tui-solid`, `.tui-leaving`.
+On the page: `.tui-frame`, `data-tui-pane`, `data-tui-photo`, `--tui-bar-c`,
+`.tui-solid`, `.tui-leaving`, and `--tui-page-dark` in a stylesheet of its own
+(`#<id>-tint`: one rule on core/sheet's `SHEET_TINTED`, never on the main view, where
+the whole page would inherit it and be restyled at each change).
 
 ## Publishes (only through `index.ts`)
 - `t_frames_host`: an element a frame goes in (one value per element);
@@ -18,7 +20,7 @@ On the page: `.tui-frame`, `data-tui-pane`, `data-tui-photo`, `--tui-page-dark`,
   `t_frames_title`: the top bar and its title.
 - `t_frames_world`: the page as the above, with a frame on the page, the main
   view and the watcher of the bar's attributes; `check_layout()` (before each
-  frame pass), `count(key)` (`"bar"`, `"tintScans"`: the wiring's counters).
+  frame pass), `framed()` (after each), `count(key)` (`"bar"`, `"tintScans"`: the wiring's counters).
 - `frames_make(breaker, world, dissolver) -> { frame_all, foot_soon, top_bar,
   navigated, dispose }`.
   - `frame_all()`: make, refill or drop every frame (each tick, navigation);
@@ -28,11 +30,12 @@ On the page: `.tui-frame`, `data-tui-pane`, `data-tui-photo`, `--tui-page-dark`,
   gives it.
 
 ## Uses
-- `core/colour`, `sys/breaker` (`guard`, `next_frame`, `on`, `runaway`),
-  `sys/dissolve` (`play`), through their `index.ts`.
+- `core/colour`, `core/sheet` (`SHEET_TINTED`), `sys/breaker` (`guard`, `next_frame`,
+  `on`, `runaway`), `sys/dissolve` (`play`), through their `index.ts`.
 
 ## Behaviours (one test each)
-- **B1** A frame's title and status are written only when they changed.
+- **B1** A frame's title and status are written only when they changed; each pass
+  calls `check_layout` first and `framed` last.
 - **B2** Any number of scrolls make one footer update on the next frame.
 - **B3** A frame is made in its pane's element, remade when that element or the
   frame is gone; an optional pane (a takeover) loses frame and number when it
@@ -47,8 +50,8 @@ On the page: `.tui-frame`, `data-tui-pane`, `data-tui-photo`, `--tui-page-dark`,
   with none, at opacity 0.5 or more).
 - **B8** A new bar just is; a change on the same bar dissolves band and title.
 - **B9** A bar changing more than 40 times a second is left alone (runaway).
-- **B10** `dispose` removes every frame, `data-tui-*` and `--tui-page-dark`
-  property, the bar's classes and colour, and stops watching.
+- **B10** `dispose` removes every frame, `data-tui-*`, the tint (its stylesheet), the
+  bar's classes and colour, and stops watching.
 
 ## Rules here
 - The page and Spicetify are reached only through the world.

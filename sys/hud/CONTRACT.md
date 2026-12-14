@@ -2,7 +2,7 @@
 
 ## Job
 Dock audio-hud as pane [4]: its pane, the iframe that is the HUD while it is shown and
-its server answers, and the player-bar button and Ctrl+Alt+H that show and hide it.
+its server answers, and its key and Ctrl+Alt+H that show and hide it.
 
 ## Owns
 Per value (no module state): `shown` (also kept by the world, `tui-hud:shown`),
@@ -12,8 +12,8 @@ the button.
 ## Publishes (only through `index.ts`)
 - `t_hud_world`: `now_ms()`, `probe()` (resolves when the HUD server answers, rejects
   when not, within 3 s), `load_shown()`, `save_shown(on)`, `view`, `make_button(on_click,
-  active)` (the player-bar button: `set_active(on)`, `remove()`, which may throw; `null`
-  when Spicetify has none), `key_target` (where Ctrl+Alt+H is heard), `on_layout()` (the
+  active)` (the HUD's key: `set_active(on)`, `remove()`, which may throw; `null` when
+  there is none), `key_target` (where Ctrl+Alt+H is heard), `on_layout()` (the
   panes changed: lay them out again).
   - `view`, the pane on the page: `el` (what dissolves; the pane element),
     `set_class(name, on)` for `"offline"` / `"collapsed"` (the classes that hide it),
@@ -26,7 +26,8 @@ the button.
     `tick()`: each second: connect if shown and not connected, else check the server;
     `is_up()`: neither collapsed nor offline; `block_pointer(on)`: the iframe ignores the
     pointer (during a resize drag); `dock()`: keep the pane in Spotify's grid.
-- `hud_browser_world(id, hud_url, grid, on_layout) -> t_hud_world`: the real one.
+- `hud_browser_world(id, hud_url, inputs) -> t_hud_world`: the real one; `inputs` is
+  what the wiring gives: `grid`, `on_layout` and `make_button` (`sys/switch`'s `hud_key`).
 - `hud_url_checked(text, fallback) -> string`: the HUD URL from settings, or `fallback`
   when it is empty or not an http(s) URL (CODE-6: checked at the edge).
 

@@ -5,24 +5,27 @@ Show the library lying in a row as a scaled shelf: its scale, its covers sharp a
 scale, and the header bar (filter field, sort key) standing in for Spotify's.
 
 ## Owns
-Per value (no module state): the list last scaled, each shelf picture's own
-`srcset` / `sizes` (Spotify's, as last seen), the pending look for Spotify's
-filter and the `missed` count. On the page: `--tui-shelf-k` on the
-list, `srcset` / `sizes` / `data-tui-src` / `data-tui-own-set` on shelf pictures, and the
-bar (`.tui-libbar`).
+Per value (no module state): the list last scaled, each shelf picture's own `srcset` /
+`sizes` (Spotify's, as last seen), the pending look for Spotify's filter and the `missed`
+count. On the page: `--tui-shelf-k` on the list, `srcset` / `sizes` / `data-tui-src` /
+`data-tui-own-set` on shelf pictures, the bar (`.tui-libbar`), and on the box of Spotify's
+rows the top it reports (decisions/004), `data-tui-stood` and `data-tui-wake`.
 
 ## Publishes (only through `index.ts`)
 - `t_shelf_img`: a shelf `<img>`: `dataset`, `isConnected`, `getAttribute`,
   `setAttribute`, `removeAttribute`.
 - `t_shelf_world`: `lib()` (or `null`), `bar`, `scroll_target`, `clear_scales()`
-  (every `--tui-shelf-k` on the page), `on_scrolled()` (the shelf scrolled).
+  (every `--tui-shelf-k` on the page), `clear_stood()` (every rows' box reports its
+  own top again, and is awake), `on_scrolled()` (the shelf scrolled).
   - `lib()`, the library pane: `is_row()`, `is_mini()`, `list()`, `has_head()`,
     `mount_bar()` (our bar at the end of its header), `filter()` (Spotify's filter
     input: `value()`, `type(text)` as a user edit), `open_search()` (presses Spotify's
     "Search in Your Library"; `false` when it is not there), `sort()` (`{ label,
     click }`), `minimize()` (Spotify's "Minimize Your Library", when it is there).
   - `list()`, the library's list: `height_px()`, `scale()` / `set_scale(v)`
-    (`--tui-shelf-k`; `""` takes it off), `images()`, `contains(target)`.
+    (`--tui-shelf-k`; `""` takes it off), `images()`, `contains(target)`, `rows()`.
+  - `rows()`, the box of Spotify's virtual rows (or `null`): `left()`, `scroller()` (`{ left, top }`): where
+    they are on the screen; `stood()`, `stand(top)` (its top is `top()` from now on); `set_waking(on)`.
   - `bar`, our bar: `field` (a `value` and its events), `sort_key` (its events),
     `set_sort_label(text)`, `is_typing()`, `focus()`, `remove()`.
 - `shelf_make(breaker, world) -> { sync, missed, dispose }`; `missed()` counts texts
@@ -31,10 +34,9 @@ bar (`.tui-libbar`).
   the library's pane.
 
 ## Uses
-- `sys/breaker` (`on`, `later`, `cancel`), `core/images` (`images_big_src`), through their `index.ts`.
-- From the wiring: the library's pane (layout's `host_of("lib")`) and what to do when the
-  shelf scrolls (arrange's `soon`). `data-tui-orient` / `data-tui-mini` on the
-  pane are layout's; read only.
+- `sys/breaker` (`on`, `later`, `cancel`, `next_frame`), `core/images` (`images_big_src`), through their `index.ts`.
+- From the wiring: the library's pane (layout's `host_of("lib")`), what to do when the shelf scrolls (arrange's `soon`).
+  Read only: layout's `data-tui-orient` / `data-tui-mini` on the pane, and `sys/strip`'s `data-tui-strip` (no shelf then).
 
 ## Behaviours (one test each)
 - **B1** `sync` on a row shelf gives a picture of a known thumbnail size `srcset` =
@@ -62,14 +64,17 @@ bar (`.tui-libbar`).
 - **B13** No search button, or no input within 1 s (10 looks, 100 ms apart): nothing is
   typed and `missed` goes up by one; the next text tries again.
 - **B14** `dispose` ends a wait.
-- **B15** When the library stops being a row, `sync` gives its pictures back as `dispose`
-  does (B3, B4): one keeping our `srcset` would show that file for whatever its row holds
-  next.
+- **B15** When the library stops being a row, `sync` gives its pictures back as `dispose` does (B3, B4):
+  one keeping our `srcset` would show that file for whatever its row holds next.
 - **B16** A `srcset` Spotify writes on a picture we touched (its row recycled) is from
   then on the one given back, never the first one seen.
+- **B17** On a row shelf, `sync` makes the rows' box report the top it would have standing upright: scroller
+  top + (its left - scroller left) / k, at each ask with the k of then. One that does already is left alone.
+- **B18** A box newly stood is woken: `data-tui-wake` until the second frame after.
+- **B19** When the library stops being a row, and on `dispose`, `clear_stood` runs.
 
 ## Rules here
-- Spotify's DOM is React's: only our bar is added; its nodes are tagged, never moved.
+- Spotify's DOM is React's: only our bar is added; its nodes are tagged, never moved (the rows' box: 004).
 
 ## Done when
 - `node --test "tests/sys/shelf/*.test.ts"` and `make check` pass.

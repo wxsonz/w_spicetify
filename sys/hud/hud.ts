@@ -1,6 +1,6 @@
 // sys/hud: audio-hud docked as pane [4]: the pane, the iframe that is the HUD
-// while it is shown and its server answers, and the toggle (player-bar button
-// and Ctrl+Alt+H).
+// while it is shown and its server answers, and the toggle (its key in the
+// top bar and Ctrl+Alt+H).
 import type { t_breaker, t_handle } from "../breaker/index.ts";
 import type { t_dissolver, t_dissolve_el } from "../dissolve/index.ts";
 
@@ -27,6 +27,9 @@ type t_hud_button =
 	remove: () => void;
 };
 
+type t_hud_make_button =
+	(on_click: () => void, active: boolean) => t_hud_button | null;
+
 export type t_hud_world =
 {
 	now_ms: () => number;
@@ -34,7 +37,7 @@ export type t_hud_world =
 	load_shown: () => boolean;
 	save_shown: (on: boolean) => void;
 	view: t_hud_view;
-	make_button: (on_click: () => void, active: boolean) => t_hud_button | null;
+	make_button: t_hud_make_button;
 	key_target: EventTarget;
 	on_layout: () => void;
 };
@@ -55,11 +58,6 @@ type t_hud =
 const HUD_ALIVE_MS = 5000;
 // how long a shown HUD keeps its place while its server starts
 const HUD_GRACE_MS = 10000;
-
-// the player-bar button's icon: bars of a meter
-const ICON = "<svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" "
-	+ "fill=\"currentColor\"><path d=\"M1 13h2V7H1zm3 0h2V3H4zm3 0h2V9H7zm3 "
-	+ "0h2V5h-2zm3 0h2v-3h-2z\"/></svg>";
 
 // the HUD URL from settings, kept only when it is an http(s) URL
 export function hud_url_checked(text: string | null, fallback: string): string
@@ -321,39 +319,18 @@ function hud_browser_view(id: string, hud_url: string,
 	};
 }
 
-// Spicetify's player-bar button; kept even when register() fails (as before)
-function hud_browser_button(on_click: () => void, active: boolean)
-	: t_hud_button | null
+// what the wiring gives the real world: Spotify's grid, the layout, and the
+// HUD's key (Spicetify's own player-bar button finds no place in Spotify
+// 1.3.8: its register() does nothing there)
+type t_hud_inputs =
 {
-	let b: Spicetify.Playbar.Button;
-	try
-	{
-		b = new Spicetify.Playbar.Button("audio-hud", ICON, on_click, false,
-			active);
-	}
-	catch
-	{
-		return null; /* old Spicetify: the key still works */
-	}
-	try
-	{
-		b.register();
-	}
-	catch
-	{
-		/* as before: the button value is kept */
-	}
-	return {
-		set_active: (on) =>
-		{
-			b.active = on;
-		},
-		remove: () => b.deregister(),
-	};
-}
+	grid: () => Element | null | undefined;
+	on_layout: () => void;
+	make_button: t_hud_make_button;
+};
 
 export function hud_browser_world(id: string, hud_url: string,
-	grid: () => Element | null | undefined, on_layout: () => void): t_hud_world
+	inputs: t_hud_inputs): t_hud_world
 {
 	const theme = new URL("/theme", hud_url);
 	return {
@@ -364,9 +341,9 @@ export function hud_browser_world(id: string, hud_url: string,
 			signal: AbortSignal.timeout(3000) }),
 		load_shown: () => localStorage.getItem(`${id}:shown`) !== "0",
 		save_shown: (on) => localStorage.setItem(`${id}:shown`, on ? "1" : "0"),
-		view: hud_browser_view(id, hud_url, grid),
-		make_button: hud_browser_button,
+		view: hud_browser_view(id, hud_url, inputs.grid),
+		make_button: inputs.make_button,
 		key_target: document,
-		on_layout,
+		on_layout: inputs.on_layout,
 	};
 }

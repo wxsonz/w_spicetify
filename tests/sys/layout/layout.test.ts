@@ -1,4 +1,4 @@
-// tests for sys/layout, one per contract behaviour (B1..B18), on a fake root
+// tests for sys/layout, one per contract behaviour (B1..B20), on a fake root
 // grid, fake storage and a breaker on a fake world (PROOF-9)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -107,6 +107,9 @@ function rig(opts: t_rig_opts = {})
 	const log: string[] = [];
 	const faded: t_layout_el[] = [];
 	let on_root: (names: readonly string[]) => void = () => undefined;
+	// the glides asked for; `held` keeps their changes back until `land`
+	const glides: (() => void)[] = [];
+	const glide = { held: false, count: 0 };
 	const world: t_layout_world =
 	{
 		grid: () => grid,
@@ -141,9 +144,19 @@ function rig(opts: t_rig_opts = {})
 		npv_changed: () => void log.push("npv"),
 		applied: () => void log.push("applied"),
 		sized: () => undefined,
+		glide: (change) =>
+		{
+			glide.count++;
+			if (glide.held)
+				glides.push(change);
+			else
+				change();
+		},
 	};
 	const f = fake_breaker_world();
-	const layout = layout_make(breaker_make(f.world, () => undefined), world,
+	const brk = breaker_make(f.world, () => undefined);
+	const land = (): void => glides.splice(0).forEach((change) => change());
+	const layout = layout_make(brk, world,
 		{ play: (e) => void faded.push(e as t_layout_el),
 			end: () => undefined, dispose: () => undefined });
 	const sheet = (): string => css.at(-1) ?? "";
@@ -154,7 +167,7 @@ function rig(opts: t_rig_opts = {})
 	const mutate = (...names: string[]): void => on_root(names);
 	return { layout, grid, root, lib, main, right, player, pane, lyrics,
 		view, toast, store, hud, css, log, faded, f, sheet, npv, mutate,
-		button, saves };
+		button, saves, glide, land, brk };
 }
 
 // the library as a strip on top, the rest side by side over the player
@@ -494,4 +507,70 @@ test("B18 bug: no border between the panes the open view covers", () =>
 	r.npv(false);
 	r.layout.apply();
 	assert.equal(cells().size, 5);
+});
+
+test("B19 another arrangement glides; the same one, or under the view, not",
+	() =>
+{
+	const r = rig();
+	// STRIP as another value
+	const twin: t_tree = JSON.parse(JSON.stringify(STRIP));
+
+	/* 1. another arrangement: stored and applied inside the glide */
+	r.layout.apply();
+	r.glide.held = true;
+	r.layout.set_tree(STRIP);
+	assert.equal(r.glide.count, 1);
+	assert.equal(r.layout.tree(), LAYOUT_DEFAULT);
+	assert.equal(r.store.has("layout"), false);
+	const before = r.css.length;
+	r.land();
+	assert.equal(r.layout.tree(), STRIP);
+	assert.equal(r.store.get("layout"), JSON.stringify(STRIP));
+	assert.equal(r.css.length, before + 1);
+
+	/* 2. the same arrangement again: at once */
+	r.layout.set_tree(twin);
+	assert.equal(r.glide.count, 1);
+	assert.equal(r.layout.tree(), twin);
+
+	/* 3. while the expanded view is up: at once */
+	r.npv(true);
+	r.layout.apply();
+	r.layout.set_tree(LAYOUT_DEFAULT);
+	assert.equal(r.glide.count, 1);
+	assert.equal(r.layout.tree(), LAYOUT_DEFAULT);
+
+	/* 4. disposed before it lands: nothing */
+	r.npv(false);
+	r.layout.apply();
+	r.layout.set_tree(STRIP);
+	assert.equal(r.glide.count, 2);
+	r.brk.dispose();
+	r.land();
+	assert.equal(r.layout.tree(), LAYOUT_DEFAULT);
+	assert.equal(r.store.has("layout"), false);
+});
+
+test("B20 the grid is marked while a takeover is framed; no :has()", () =>
+{
+	const r = rig({ layout: JSON.stringify(STRIP) });
+	r.layout.apply();
+	assert.ok(!r.grid.hasAttribute("data-tui-taken"));
+	assert.doesNotMatch(r.sheet(), /:has\(/);
+	assert.match(r.sheet(), /\[data-tui-grid\]\[data-tui-taken\] > /);
+	// frames gives the view a pane's frame: marked at the next look
+	r.view.setAttribute("data-tui-pane", "3");
+	r.layout.mark_taken();
+	assert.ok(r.grid.hasAttribute("data-tui-taken"));
+	// a pane that is no overlay does not count
+	r.view.removeAttribute("data-tui-pane");
+	r.main.setAttribute("data-tui-pane", "2");
+	r.layout.apply();
+	assert.ok(!r.grid.hasAttribute("data-tui-taken"));
+	// dispose takes the mark off
+	r.view.setAttribute("data-tui-pane", "3");
+	r.layout.mark_taken();
+	r.layout.dispose();
+	assert.ok(!r.grid.hasAttribute("data-tui-taken"));
 });

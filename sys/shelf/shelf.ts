@@ -12,6 +12,18 @@ export type t_shelf_img =
 	removeAttribute: (name: string) => void;
 };
 
+// the box of Spotify's virtual rows, inside the list's scroller
+type t_shelf_rows =
+{
+	// where it and its scroller really are on the screen
+	left: () => number;
+	scroller: () => { left: number; top: number };
+	// it reports a top of ours; from now on, the one `top` gives
+	stood: () => boolean;
+	stand: (top: () => number) => void;
+	set_waking: (on: boolean) => void;
+};
+
 type t_shelf_list =
 {
 	height_px: () => number;
@@ -19,6 +31,7 @@ type t_shelf_list =
 	set_scale: (v: string) => void;
 	images: () => Iterable<t_shelf_img>;
 	contains: (target: EventTarget | null) => boolean;
+	rows: () => t_shelf_rows | null;
 };
 
 type t_shelf_filter =
@@ -56,6 +69,7 @@ export type t_shelf_world =
 	bar: t_shelf_bar;
 	scroll_target: EventTarget;
 	clear_scales: () => void;
+	clear_stood: () => void;
 	on_scrolled: () => void;
 };
 
@@ -266,6 +280,34 @@ export function shelf_make(breaker: t_breaker, world: t_shelf_world): t_shelf
 		originals.clear();
 	};
 
+	// Spotify's list renders the rows at the place it is scrolled to, which
+	// it reads as how far the rows' box is above its scroller's top on the
+	// screen. Lying down the box moves along the strip instead, and the list
+	// would stay at its first rows: the box reports the top it would have
+	// standing upright (decisions/004)
+	const stand = (list: t_shelf_list): void =>
+	{
+		const rows = list.rows();
+
+		if (!rows || rows.stood())
+			return;
+		rows.stand(() =>
+		{
+			const at = rows.scroller();
+			const k = Number(list.scale()) || 1;
+
+			return at.top + (rows.left() - at.left) / k;
+		});
+		/* the list looks again only when a hidden end of its rows comes
+		   into view: both ends go for a frame, and are back the next (the
+		   second frame from here: this one may be drawn already) */
+		rows.set_waking(true);
+		breaker.next_frame("wake", () =>
+		{
+			breaker.next_frame("wake", () => rows.set_waking(false));
+		});
+	};
+
 	const sync = (): void =>
 	{
 		/* 1. the bar */
@@ -297,10 +339,12 @@ export function shelf_make(breaker: t_breaker, world: t_shelf_world): t_shelf
 		if (!k)
 		{
 			give_back();
+			world.clear_stood();
 			scaled = null;
 			return;
 		}
 		scaled = list;
+		stand(list);
 		const want = `${Math.round(COVER_PX * k)}px`;
 
 		for (const img of list.images())
@@ -320,6 +364,7 @@ export function shelf_make(breaker: t_breaker, world: t_shelf_world): t_shelf
 		wait = null;
 		bar.remove();
 		world.clear_scales();
+		world.clear_stood();
 		give_back();
 	};
 
@@ -336,6 +381,38 @@ function type_into(input: HTMLInputElement, text: string): void
 	input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+// the box of Spotify's virtual rows in the list `c`
+function browser_rows(c: HTMLElement): t_shelf_rows | null
+{
+	const scroller = c.querySelector("[data-overlayscrollbars-viewport]");
+	const rows = scroller?.querySelector<HTMLElement>(
+		"[role=\"grid\"] > div > [role=\"presentation\"]");
+
+	if (!scroller || !rows)
+		return null;
+	// an element's box on the screen, whatever the element itself answers
+	const real_box = Element.prototype.getBoundingClientRect;
+
+	return {
+		left: () => real_box.call(rows).left,
+		scroller: () => real_box.call(scroller),
+		stood: () => rows.dataset.tuiStood === "1",
+		stand: (top) =>
+		{
+			// (on the node itself, over the prototype's: clear_stood
+			// deletes it)
+			rows.getBoundingClientRect = (): DOMRect =>
+			{
+				const own = real_box.call(rows);
+
+				return new DOMRect(own.x, top(), own.width, own.height);
+			};
+			rows.dataset.tuiStood = "1";
+		},
+		set_waking: (on) => void rows.toggleAttribute("data-tui-wake", on),
+	};
+}
+
 // the library's pane as sys/shelf reads it; `bar` is our bar's element
 function browser_lib(lib: HTMLElement, bar: HTMLElement): t_shelf_lib
 {
@@ -343,7 +420,10 @@ function browser_lib(lib: HTMLElement, bar: HTMLElement): t_shelf_lib
 		lib.querySelector(".YourLibraryX > :first-child");
 
 	return {
-		is_row: () => lib.dataset.tuiOrient === "row",
+		// (one sys/strip draws is not a shelf: Spotify's list is out of
+		// sight there)
+		is_row: () => lib.dataset.tuiOrient === "row"
+			&& !lib.hasAttribute("data-tui-strip"),
 		is_mini: () => lib.hasAttribute("data-tui-mini"),
 		list: () =>
 		{
@@ -365,6 +445,7 @@ function browser_lib(lib: HTMLElement, bar: HTMLElement): t_shelf_lib
 				images: () => c.querySelectorAll<HTMLImageElement>(
 					"[role=\"row\"] img"),
 				contains: (t) => t instanceof Element && c.contains(t),
+				rows: () => browser_rows(c),
 			};
 		},
 		has_head: () => head() !== null,
@@ -451,6 +532,16 @@ export function shelf_browser_world(host: () => HTMLElement | null,
 			for (const e of document.querySelectorAll<HTMLElement>(
 				"[style*=\"--tui-shelf-k\"]"))
 				e.style.removeProperty("--tui-shelf-k");
+		},
+		clear_stood: () =>
+		{
+			for (const e of document.querySelectorAll<HTMLElement>(
+				"[data-tui-stood], [data-tui-wake]"))
+			{
+				Reflect.deleteProperty(e, "getBoundingClientRect");
+				delete e.dataset.tuiStood;
+				e.removeAttribute("data-tui-wake");
+			}
 		},
 		on_scrolled,
 	};

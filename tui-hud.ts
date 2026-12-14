@@ -25,12 +25,17 @@ import { layout_make, layout_browser_world } from "./sys/layout/index.ts";
 import { lyrics_make, lyrics_browser_world } from "./sys/lyrics/index.ts";
 import type { t_layout_el } from "./sys/layout/index.ts";
 import { shelf_make, shelf_browser_world } from "./sys/shelf/index.ts";
+import { strip_make, strip_browser_world } from "./sys/strip/index.ts";
 import { arrange_make, arrange_browser_world } from "./sys/arrange/index.ts";
+import { switch_make, switch_browser_world } from "./sys/switch/index.ts";
 import { meters_make, meters_browser_world } from "./sys/meters/index.ts";
+import { quiet_make, quiet_browser_world } from "./sys/quiet/index.ts";
 import type { t_leaf } from "./core/layout/index.ts";
 
 const OWNER_ID = "tui-hud";
-const DEFAULT_HUD_URL = "http://127.0.0.1:7787/?embed=1";
+// (only=spotify: the pane listens to Spotify alone, whatever audio-hud's own
+// window was told to listen to)
+const DEFAULT_HUD_URL = "http://127.0.0.1:7787/?embed=1&only=spotify";
 const NOW_PLAYING_BAR = "[data-testid=\"now-playing-bar\"]";
 // the dissolve's length, also sys/hover's
 const DISSOLVE_MS = 180;
@@ -69,9 +74,16 @@ async function tui_hud_start(): Promise<void>
 	// the main stylesheet
 	const sheet = sheet_make(breaker, sheet_browser_world(OWNER_ID),
 		{ id: OWNER_ID, dot_px, dissolve_ms: DISSOLVE_MS });
-	// huewire's six accents
+	// huewire's six accents; when it recolours the page, what was drawn
+	// from the old colours is drawn again
 	const palette = palette_make(breaker, palette_browser_world(),
-		new URL("/theme", hud_url).href);
+		new URL("/theme", hud_url).href, () =>
+		{
+			paint.navigated();
+			scan.queue_root();
+			paint.ramp();
+			frames.top_bar();
+		});
 	// Spotify's gradients as dithers
 	const paint = paint_make(breaker, paint_browser_world(
 		(key) => void stats[key]++, () => frames.top_bar(), dot_px));
@@ -88,12 +100,21 @@ async function tui_hud_start(): Promise<void>
 			stats.hoverRules = rules;
 			stats.kills = kills;
 		}), DISSOLVE_MS);
+	// the keys in the top bar: the HUD's, and one per arrangement
+	const switches = switch_make(breaker, switch_browser_world(OWNER_ID), {
+		tree: () => layout.tree(),
+		set_tree: (tree) => layout.set_tree(tree),
+	});
 	// audio-hud as pane [4]
-	const hud = hud_make(breaker, hud_browser_world(OWNER_ID, hud_url, grid,
-		() => layout.apply()), dissolver);
+	const hud = hud_make(breaker, hud_browser_world(OWNER_ID, hud_url, {
+		grid,
+		on_layout: () => layout.apply(),
+		make_button: switches.hud_key,
+	}), dissolver);
 	const hud_el: unknown = hud.el;
 	// pane borders, the top bar's band, the page tint
 	const frames = frames_make(breaker, frames_browser_world({
+		id: OWNER_ID,
 		grid,
 		hud_el: () => hud_el as HTMLElement,
 		npv: () => element(layout.npv_takeover()),
@@ -103,17 +124,20 @@ async function tui_hud_start(): Promise<void>
 			return paint.fill_of(painted as t_paint_el);
 		},
 		check_layout: () => layout.check_npv(),
+		framed: () => layout.mark_taken(),
 		count: (key) => void stats[key]++,
 	}), dissolver);
-	// keep the pane docked and the grid tagged (React may rebuild the root)
+	// the expanded view's lyrics, kept on the line being sung
+	const lyrics = lyrics_make(breaker, lyrics_browser_world());
+	// keep the pane and the keys docked and the grid tagged (React may
+	// rebuild the root)
 	const dock = (): void =>
 	{
 		hud.dock();
+		switches.dock();
 		scan.tag_grid();
 	};
 	dock();
-	// the expanded view's lyrics, kept on the line being sung
-	const lyrics = lyrics_make(breaker, lyrics_browser_world());
 	// the five panes in any arrangement
 	const layout = layout_make(breaker, layout_browser_world(OWNER_ID, {
 		grid: () =>
@@ -132,22 +156,37 @@ async function tui_hud_start(): Promise<void>
 		{
 			meters.place();
 			arrange.soon();
+			switches.sync();
 		},
 		sized: (el) => arrange.watch(el),
 	}), dissolver);
 	// the library in a row as a shelf
 	const shelf = shelf_make(breaker, shelf_browser_world(
 		() => host("lib"), () => arrange.soon()));
+	// the library in a row drawn by us, when its key is on
+	const strip = strip_make(breaker, strip_browser_world({
+		id: OWNER_ID,
+		host: () => host("lib"),
+		make_button: switches.strip_key,
+		placed: () => arrange.soon(),
+	}));
 	// resize handles, drag-to-dock, move keys
 	const arrange = arrange_make(breaker, arrange_browser_world(OWNER_ID, {
 		grid,
 		hud_up: hud.is_up,
 		block_pointer: hud.block_pointer,
-		before_place: shelf.sync,
+		// (the strip first: where it is up, there is no shelf)
+		before_place: () =>
+		{
+			strip.sync();
+			shelf.sync();
+		},
 	}), layout, dissolver);
 	// the standing player's meters and the bar's tags
 	const meters = meters_make(breaker, meters_browser_world(
 		() => host("player"), NOW_PLAYING_BAR));
+	// Home's shortcut tiles: their hover is kept from Spotify
+	const quiet = quiet_make(breaker, quiet_browser_world());
 
 	/* 4. the first run */
 	scan.tag_structure();
@@ -195,18 +234,21 @@ async function tui_hud_start(): Promise<void>
 		palette.dispose();
 		unlisten?.();
 		meters.dispose();
+		quiet.dispose();
 		dissolver.dispose();
 		hover.dispose();
 		hud.dispose();
+		switches.dispose();
 		frames.dispose();
+		lyrics.dispose();
 		paint.dispose();
 		scan.dispose();
 		sheet.dispose();
 		arrange.dispose();
+		strip.dispose();
 		shelf.dispose();
 		layout.dispose();
 	};
-		lyrics.dispose();
 	window.__tuiHud =
 		{ show: hud.show, stats, dispose: () => dispose_all?.() };
 

@@ -4,6 +4,7 @@ import {
 	colour_parse, colour_over, colour_css,
 } from "../../core/colour/index.ts";
 import type { t_rgba } from "../../core/colour/index.ts";
+import { SHEET_TINTED } from "../../core/sheet/index.ts";
 import type { t_breaker } from "../breaker/index.ts";
 import type { t_dissolver, t_dissolve_el } from "../dissolve/index.ts";
 
@@ -80,6 +81,8 @@ export type t_frames_world =
 {
 	panes: readonly t_frames_pane[];
 	check_layout: () => void;
+	// after each frame pass: the panes are tagged as they should be
+	framed: () => void;
 	count: (key: "bar" | "tintScans") => void;
 	now_ms: () => number;
 	main: () => t_frames_main | null;
@@ -101,12 +104,15 @@ type t_frames =
 
 type t_frames_inputs =
 {
+	// the extension's id: the tint's stylesheet is `<id>-tint`
+	id: string;
 	grid: () => Element | null | undefined;
 	hud_el: () => HTMLElement;
 	// the expanded now-playing view while it is up (layout's)
 	npv: () => HTMLElement | null;
 	fill_of: (el: HTMLElement) => string | number[] | undefined;
 	check_layout: () => void;
+	framed: () => void;
 	count: (key: "bar" | "tintScans") => void;
 };
 
@@ -188,6 +194,7 @@ export function frames_make(breaker: t_breaker, world: t_frames_world,
 				fr.box.set_foot(foot);
 			}
 		}
+		world.framed();
 	};
 
 	// the colour of an element, when opaque enough to be the page's
@@ -563,6 +570,8 @@ function frames_browser_main(inputs: t_frames_inputs)
 		is_in_page: () => e.isConnected
 			&& !!frames_find("#main-view")?.contains(e),
 	}));
+	const tint = frames_tint_sheet(`${inputs.id}-tint`);
+
 	return frames_cached((mv: HTMLElement): t_frames_main => ({
 		header: () => tinted(mv.querySelector<HTMLElement>(
 			"[data-testid=\"entity-header\"] > div")),
@@ -582,23 +591,60 @@ function frames_browser_main(inputs: t_frames_inputs)
 		// under the page; this attribute is the same test)
 		mark_photo: () => void mv.toggleAttribute("data-tui-photo",
 			!!mv.querySelector("[data-testid=\"background-image\"]")),
-		// a no-op write is still a mutation for whoever observes mv
-		set_var: (name, value) =>
-		{
-			if (value === null)
-			{
-				if (mv.style.getPropertyValue(name))
-					mv.style.removeProperty(name);
-			}
-			else if (mv.style.getPropertyValue(name) !== value)
-				mv.style.setProperty(name, value);
-		},
+		set_var: (name, value) => tint.set(name, value),
 		clear: () =>
 		{
-			mv.style.removeProperty("--tui-page-dark");
+			tint.remove();
 			mv.removeAttribute("data-tui-photo");
 		},
 	}));
+}
+
+// the page's variables, in a stylesheet of their own: one rule on the
+// elements that draw the tint (core/sheet's SHEET_TINTED). Set on the main
+// view instead, a variable is inherited by every element of the page, and
+// each change (two for a hover on Home) restyles them all, which the
+// scrollers' own measuring then waits for
+function frames_tint_sheet(id: string)
+{
+	const values = new Map<string, string>();
+	const sheet = (): HTMLStyleElement =>
+	{
+		const old = document.getElementById(id);
+
+		if (old instanceof HTMLStyleElement)
+			return old;
+		const made = document.createElement("style");
+
+		made.id = id;
+		document.head.appendChild(made);
+		return made;
+	};
+	const write = (): void =>
+	{
+		const body = [...values].map(([k, v]) => `${k}: ${v};`).join(" ");
+
+		sheet().textContent = `${SHEET_TINTED} { ${body} }`;
+	};
+
+	return {
+		// writes only on a change
+		set: (name: string, value: string | null): void =>
+		{
+			if ((values.get(name) ?? null) === value)
+				return;
+			if (value === null)
+				values.delete(name);
+			else
+				values.set(name, value);
+			write();
+		},
+		remove: (): void =>
+		{
+			values.clear();
+			document.getElementById(id)?.remove();
+		},
+	};
 }
 
 type t_browser_bar = t_frames_bar & { el: HTMLElement };
@@ -648,6 +694,7 @@ export function frames_browser_world(inputs: t_frames_inputs): t_frames_world
 	return {
 		panes: frames_browser_panes(inputs),
 		check_layout: inputs.check_layout,
+		framed: inputs.framed,
 		count: inputs.count,
 		now_ms: () => performance.now(),
 		main: () => main(frames_find("#main-view")),

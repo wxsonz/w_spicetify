@@ -125,7 +125,8 @@ export function scan_make(breaker: t_breaker, world: t_scan_world,
 		tag_structure();
 		for (const n of roots)
 		{
-			if (!n.isConnected || n.closest(`[role="row"], #${owner_id}`))
+			if (!n.isConnected
+				|| n.closest(`[role="row"], #${owner_id}, .tui-strip`))
 				continue;
 			world.classify(n);
 			for (const el of n.querySelectorAll("div, section, header, a"))

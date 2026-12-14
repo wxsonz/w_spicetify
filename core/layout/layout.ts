@@ -74,6 +74,33 @@ export const LAYOUT_DEFAULT: t_tree = layout_frozen(
 	b: { d: "v", a: "hud", b: "player" },
 });
 
+// the arrangements to switch between, by name (FLOW-4: rows, not branches).
+// The first is Spotify's own
+export type t_preset = { readonly name: string; readonly tree: t_tree };
+export const LAYOUT_PRESETS: readonly t_preset[] = Object.freeze([
+	Object.freeze({ name: "spotify", tree: LAYOUT_DEFAULT }),
+	// the library a strip of covers on top; main and the HUD side by side
+	// under it; now playing down the right; the player along the bottom
+	Object.freeze({ name: "shelf", tree: layout_frozen(
+	{
+		d: "v",
+		a: {
+			d: "h",
+			a: { d: "v", a: "lib", b: { d: "h", a: "main", b: "hud" } },
+			b: "right",
+		},
+		b: "player",
+	}) }),
+	// five columns, each the window's height: library, standing player,
+	// main, the HUD, now playing
+	Object.freeze({ name: "deck", tree: layout_frozen(
+	{
+		d: "h",
+		a: { d: "h", a: "lib", b: "player" },
+		b: { d: "h", a: "main", b: { d: "h", a: "hud", b: "right" } },
+	}) }),
+]);
+
 const FR = "minmax(0, 1fr)";
 
 function layout_is_leaf(n: t_tree): n is t_leaf
@@ -304,6 +331,18 @@ export function layout_compile(tree: t_tree, sizes: t_sizes): t_compiled
 	const template =
 		`${lines.join("\n    ")} / ${cols.map((t) => t.css).join(" ")}`;
 	return { boxes, xs, ys, cols, rows, cells, template };
+}
+
+// the same arrangement, however the two trees are nested: the same grid,
+// with every pane lying the same way
+export function layout_same(a: t_tree, b: t_tree): boolean
+{
+	const none: t_sizes = { w: {}, h: {} };
+	const ca = layout_compile(a, none);
+	const cb = layout_compile(b, none);
+
+	return ca.template === cb.template
+		&& LEAVES.every((k) => ca.boxes[k]?.o === cb.boxes[k]?.o);
 }
 
 // a box as grid lines, after the banner and nav rows

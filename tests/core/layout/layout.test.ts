@@ -1,9 +1,10 @@
-// tests for core/layout, one per contract behaviour (B1..B9)
+// tests for core/layout, one per contract behaviour (B1..B11)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-	LAYOUT_DEFAULT, layout_valid, layout_prune, layout_moved, layout_compile,
-	layout_takeover, layout_grid_area, layout_staged,
+	LAYOUT_DEFAULT, LAYOUT_PRESETS, layout_valid, layout_prune, layout_moved,
+	layout_compile, layout_same, layout_takeover, layout_grid_area,
+	layout_staged,
 } from "../../../core/layout/index.ts";
 import type { t_tree, t_sizes } from "../../../core/layout/index.ts";
 
@@ -140,4 +141,36 @@ test("B9 staged: the HUD is a strip on the player, never covered", () =>
 	assert.equal(layout_staged(no_hud), no_hud);
 	assert.equal(layout_staged(no_player), no_player);
 	assert.deepEqual(covers(no_hud), ["lib", "main", "right"]);
+});
+
+test("B10 the same arrangement, however the trees are nested", () =>
+{
+	// OWNER's three columns, nested the other way
+	const renested = v(v("lib", h(h("main", "hud"), "right")), "player");
+	// the HUD a strip under main: a row, not a column
+	const turned = v(v("lib", h(v("main", "hud"), "right")), "player");
+
+	assert.equal(layout_same(OWNER, OWNER), true);
+	assert.equal(layout_same(OWNER, renested), true);
+	assert.equal(layout_same(OWNER, layout_moved(OWNER, "hud", "right",
+		"swap")), false);
+	assert.equal(layout_same(OWNER, turned), false);
+	assert.equal(layout_same(OWNER, LAYOUT_DEFAULT), false);
+});
+
+test("B11 the presets: valid, named apart, the default first", () =>
+{
+	const names = LAYOUT_PRESETS.map((p) => p.name);
+
+	assert.deepEqual(names, ["spotify", "shelf", "deck"]);
+	assert.equal(LAYOUT_PRESETS[0].tree, LAYOUT_DEFAULT);
+	for (const p of LAYOUT_PRESETS)
+	{
+		assert.equal(layout_valid(p.tree), true, p.name);
+		const twins = LAYOUT_PRESETS.filter((q) =>
+			layout_same(p.tree, q.tree));
+		assert.deepEqual(twins, [p], p.name);
+	}
+	assert.equal(Object.isFrozen(LAYOUT_PRESETS), true);
+	assert.equal(LAYOUT_PRESETS.every((p) => Object.isFrozen(p)), true);
 });

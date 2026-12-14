@@ -1,14 +1,19 @@
-// tests for core/sheet, one per contract behaviour (B1..B6)
+// tests for core/sheet, one per contract behaviour (B1..B8)
 // golden.css was written by the code as it was in tui-hud.ts (092d66d), run
 // with the inputs below, so B1 proves the move (PROOF-3). Changed since, on
 // purpose (2026-12-12): three selectors that later rules of the same weight
 // made dead are out; the expanded shelf's click rules are in. And
-// (2026-12-14): the expanded view's lyric lines are sized by its height.
+// (2026-12-14): the expanded view's lyric lines are sized by its height;
+// the shelf's library never scrolls down and its two keys fit a short strip;
+// the switch row; the panes' glide, and Spotify's slides off only outside it;
+// the two ends of the shelf's rows out while sys/shelf wakes the list; the
+// library strip drawn by sys/strip, and Spotify's list out of sight under it;
+// the root grid's height and min-height as lengths (B8).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-	sheet_css, sheet_glyphs, sheet_glyph_key, SHEET_ICONS,
+	sheet_css, sheet_glyphs, sheet_glyph_key, SHEET_ICONS, SHEET_TINTED,
 	type t_sheet_inputs,
 } from "../../../core/sheet/index.ts";
 
@@ -119,5 +124,66 @@ test("B6 a glyph without a shift throws", () =>
 
 		shifts.delete(sheet_glyph_key(g.codepoint, g.size_px));
 		assert.throws(() => sheet_css({ ...fixed(), shifts }), /no shift/);
+	}
+});
+
+test("B7 every rule that draws the page tint is on a tinted element", () =>
+{
+	// the selector of each rule using the tint, and the SHEET_TINTED entry
+	// that selects its elements
+	const uses: [string, string][] = [
+		["[data-encore-id=\"chip\"]", "[data-encore-id=\"chip\"]"],
+		["#main-view[data-tui-photo] .main-view-container "
+			+ ".main-entityHeader-headerText > *",
+		".main-entityHeader-headerText > *"],
+		[".main-entityHeader-headerText > [data-tui-sub]",
+			".main-entityHeader-headerText > *"],
+		["[data-testid=\"action-bar-row\"] "
+			+ "button:not([data-encore-id=\"buttonPrimary\"])",
+		"[data-testid=\"action-bar-row\"] button"],
+		["[data-testid=\"action-bar-row\"] "
+			+ "button:not([data-encore-id=\"buttonPrimary\"]):hover",
+		"[data-testid=\"action-bar-row\"] button"],
+		["[data-testid=\"action-bar-row\"] "
+			+ "[data-encore-id=\"buttonPrimary\"] > span, "
+			+ "[data-testid=\"topbar-content\"] "
+			+ "[data-encore-id=\"buttonPrimary\"] > span",
+		"[data-testid=\"action-bar-row\"] "
+			+ "[data-encore-id=\"buttonPrimary\"] > span"],
+		["[data-testid=\"action-bar-row\"] "
+			+ "button[data-testid=\"watch-feed-entity-button\"][aria-label]",
+		"[data-testid=\"action-bar-row\"] button"],
+		[".view-homeShortcutsGrid-shortcut",
+			".view-homeShortcutsGrid-shortcut"],
+	];
+	const tinted = SHEET_TINTED.split(", ");
+	// each rule of the sheet as [selector, body]; comments are not rules
+	const text = sheet_css(fixed()).replace(/\/\*[\s\S]*?\*\//g, "");
+	const found = [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+		.filter((m) => m[2].includes("--tui-page-dark"))
+		.map((m) => m[1].trim().replace(/\s+/g, " "));
+
+	assert.deepEqual(found, uses.map(([selector]) => selector));
+	for (const [selector, entry] of uses)
+		assert.ok(tinted.includes(entry), `${selector}: ${entry}`);
+	// the topbar's key is in the list by its own entry
+	assert.ok(tinted.includes("[data-testid=\"topbar-content\"] "
+		+ "[data-encore-id=\"buttonPrimary\"] > span"));
+});
+
+test("B8 the root grid's height and min-height are lengths", () =>
+{
+	const text = sheet_css(fixed()).replace(/\/\*[\s\S]*?\*\//g, "");
+	const rule = /\.Root > div\[data-tui-grid\] \{([^}]*)\}/.exec(text);
+
+	for (const name of ["height", "min-height"])
+	{
+		const found = new RegExp(`(?:^|[;\\s])${name}:([^;]*);`)
+			.exec(rule?.[1] ?? "");
+
+		assert.ok(found, `the grid's rule sets ${name}`);
+		assert.match(found[1], /\d/, name);
+		assert.doesNotMatch(found[1], /%/, name);
+		assert.match(found[1], /!important/, name);
 	}
 });

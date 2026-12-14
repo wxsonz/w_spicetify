@@ -11,6 +11,19 @@ const NOW = '[data-testid="now-playing-bar"]';
 // readability backings: the page's own (shaded) colour where it has one (set
 // on #main-view by topBar), else the plain bg
 const BACK = "var(--tui-page-dark, var(--tui-bg))";
+// every element a rule below draws BACK on. sys/frames sets the tint on
+// exactly these: set on the page instead, every element under it would
+// inherit it, and be restyled at each change
+export const SHEET_TINTED = [
+	"[data-encore-id=\"chip\"]",
+	".main-entityHeader-headerText > *",
+	"[data-testid=\"action-bar-row\"] button",
+	"[data-testid=\"action-bar-row\"] "
+		+ "[data-encore-id=\"buttonPrimary\"] > span",
+	"[data-testid=\"topbar-content\"] "
+		+ "[data-encore-id=\"buttonPrimary\"] > span",
+	".view-homeShortcutsGrid-shortcut",
+].join(", ");
 const BACKHI = `color-mix(in srgb, ${BACK} 80%, var(--tui-fg))`;
 
 export type t_sheet_inputs = {
@@ -102,8 +115,12 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
 [data-tui-d2="rise"]::before { -webkit-mask-image: ${dither("rise")}; mask-image: ${dither("rise")}; }
 
 /* ---- panes: box-drawing frames (drawn by .tui-frame, on top), title and status in the border ---- */
+/* (the height and min-height are lengths: with Spotify's own 100% for both, the grid lays every pane out again at each
+   change anywhere in the page, 10 to 30 ms a time (decisions/008); the 600px is the body's own min-height) */
 .Root > div[data-tui-grid] {
   background: var(--tui-bg) !important;
+  height: max(100vh, 600px) !important;
+  min-height: 0 !important;
   grid-template:
     "top-banner top-banner top-banner"
     "global-nav global-nav global-nav"
@@ -216,12 +233,20 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
 [data-tui-grid] > :is([data-tui-overlay="npv"], [data-tui-area^="left-sidebar /"]) [data-overlayscrollbars-viewport] div[dir="auto"] { font-size: min(1em, 6cqh) !important; }
 /* [1] library as a row: the shelf runs sideways, its covers as tall as the strip. The list is virtualized on its
    vertical scroll, so it is not re-flowed: its scroller is turned a quarter and scaled by k = strip height / one row
-   (JS sets --tui-shelf-k), each cover turned back. Spotify still scrolls it vertically and renders the right rows
-   (its layout length is the strip's width / k), and the wheel moves it along the strip.
+   (JS sets --tui-shelf-k), each cover turned back. Spotify still scrolls it vertically (its layout length is the
+   strip's width / k), the wheel moves it along the strip, and sys/shelf tells it how far it is scrolled, so it
+   renders the right rows (decisions/004).
    (Only the collapsed, covers-only library: the full list reads fine as a list in a wide strip.) */
 #Desktop_LeftSidebar_Id[data-tui-orient="row"] { width: auto !important; }
-#Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX { flex-direction: row !important; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX { flex-direction: row !important; overflow: hidden !important; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX > :first-child { flex: none !important; width: 72px; }
+/* collapsed: Spotify's header (its two keys, 108px with its padding and gaps) is taller than a short strip, and the
+   library would scroll down by a native scrollbar at its right end: the keys close up and share the strip's height */
+#Desktop_LeftSidebar_Id[data-tui-orient="row"][data-tui-mini] .YourLibraryX > :first-child > header { height: 100%; box-sizing: border-box;
+  padding-block: 4px !important; gap: 0 !important; justify-content: center; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"][data-tui-mini] .YourLibraryX > :first-child > header > div { gap: 0 !important; min-height: 0; flex: 0 1 auto; }
+#Desktop_LeftSidebar_Id[data-tui-orient="row"][data-tui-mini] .YourLibraryX > :first-child > header button { min-block-size: 0 !important;
+  padding-block: 2px !important; flex: 0 1 auto; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX > :nth-child(2) { flex: 1 1 0 !important; min-width: 0; height: auto !important; position: relative; container-type: size; overflow: hidden; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"] .YourLibraryX > :nth-child(2) > [data-overlayscrollbars-viewport] {
   position: absolute !important; left: 0 !important; top: 0 !important; max-height: none !important;
@@ -274,6 +299,9 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
   width: calc(12 * var(--u)) !important; height: calc(12 * var(--u)) !important; flex: none; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :first-child > header ~ div > div > div:not([role]):not(:has([aria-label="Filter options"])) { display: none !important; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) [role="row"] > div { position: relative; height: 64px; }
+/* Spotify's list renders more rows only when a hidden end of them (its first and last child: a row's worth of
+   placeholders) comes into view. sys/shelf takes both ends out for a frame, so the list looks where it is now */
+#Desktop_LeftSidebar_Id [data-tui-wake] > :is(:first-child, :last-child) { display: none !important; }
 #Desktop_LeftSidebar_Id[data-tui-orient="row"]:not([data-tui-mini]) .YourLibraryX > :nth-child(2) > [data-overlayscrollbars-viewport] {
   --R: calc(100cqh / var(--tui-shelf-k, 1)); --u: calc(1px / var(--tui-shelf-k, 1)); }
 /* a card is centred on its own row (the list pads its rows), so it sits mid-strip whatever the padding */
@@ -355,6 +383,68 @@ html.tui-dragging, html.tui-dragging * { cursor: grabbing !important; user-selec
 #global-nav-bar #search-dropdown { background: var(--tui-bg) !important; border: 1px solid var(--tui-line) !important;
   border-top-color: var(--tui-hot) !important; }
 #global-nav-bar #search-dropdown [aria-selected="true"] { background: var(--tui-sel) !important; }
+/* a new arrangement (a preset, a title dropped, a move key): each pane glides from its old box to its new one, the
+   rest of the page stays as it is (decisions/003). The picture of a pane is stretched to its box on the way, so its
+   frame stays on the box's edges */
+html[data-tui-glide] [data-tui-grid] > [data-tui-area="left-sidebar"] { view-transition-name: tui-lib; }
+html[data-tui-glide] [data-tui-grid] > [data-tui-area="main-view"] { view-transition-name: tui-main; }
+html[data-tui-glide] [data-tui-grid] > [data-tui-area="right-sidebar"] { view-transition-name: tui-right; }
+html[data-tui-glide] [data-tui-grid] > [data-tui-area="tui-hud"] { view-transition-name: tui-hud; }
+html[data-tui-glide] [data-tui-grid] > [data-tui-area="now-playing-bar"] { view-transition-name: tui-player; }
+html[data-tui-glide]::view-transition-group(*) { animation-duration: var(--tui-dis); animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+html[data-tui-glide]::view-transition-old(*), html[data-tui-glide]::view-transition-new(*) { animation-duration: var(--tui-dis); height: 100%; object-fit: fill; }
+html[data-tui-glide]::view-transition-old(root), html[data-tui-glide]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html[data-tui-glide]::view-transition-old(root) { display: none; }
+
+/* [1] library as a row, drawn by us (sys/strip, decisions/006): Spotify's own list is out of sight (not rendered, so
+   it costs nothing), ours stands beside it in the pane. A head (filter field, kind key, sort key), then the cards in
+   one row that scrolls sideways. A card is as wide as its cover: the strip's height, less two lines of text when
+   there is room for them (120px) */
+#Desktop_LeftSidebar_Id[data-tui-strip] > nav { display: none !important; }
+.tui-strip { position: absolute; inset: 8px 6px 6px 8px; display: flex; gap: 8px; font: var(--tui-fs)/1.3 var(--tui-font); color: var(--tui-fg); }
+.tui-strip-head { flex: none; width: 18ch; display: flex; flex-direction: column; justify-content: center; gap: 3px; overflow: hidden; }
+.tui-strip-head :is(label, button) { flex: none; height: 20px; box-sizing: border-box; padding: 0 6px; display: flex; align-items: center; gap: 1ch;
+  border: 1px solid var(--tui-line); background: var(--tui-bg); font: var(--tui-fs)/1 var(--tui-font) !important; white-space: nowrap; }
+.tui-strip-head label { color: var(--tui-dim); cursor: text; }
+.tui-strip-head label:focus-within { border-color: var(--tui-hot); color: var(--tui-hot); }
+.tui-strip-head label b { font: 400 14px/1 var(--tui-icon); }
+.tui-strip-head input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--tui-fg); font: var(--tui-fs)/1 var(--tui-font) !important; }
+.tui-strip-head input::placeholder { color: var(--tui-dim); }
+.tui-strip-head button { justify-content: space-between; color: var(--tui-fg); cursor: pointer; }
+.tui-strip-head button b { color: var(--tui-dim); font-weight: 400; }
+.tui-strip-head button:hover { background: var(--tui-sel); }
+.tui-strip-row { flex: 1 1 0; min-width: 0; display: flex; gap: 6px; overflow: auto hidden; scrollbar-width: none; container-type: size;
+  -webkit-mask: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
+.tui-card { flex: none; width: calc(100cqh - 36px); height: 100%; display: flex; flex-direction: column; cursor: pointer; contain: content; outline: 0; }
+.tui-card > :is(img, b) { flex: none; width: 100%; aspect-ratio: 1; box-sizing: border-box; border: 1px solid var(--tui-line); object-fit: cover; }
+.tui-card > b { display: grid; place-items: center; background: var(--tui-sel); color: var(--tui-dim); font: 400 2em/1 var(--tui-font); text-transform: uppercase; }
+.tui-card > img[hidden], .tui-card > b:empty { display: none; }
+.tui-card > :is(span, i) { flex: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-style: normal; }
+.tui-card > span { margin-top: 4px; }
+.tui-card > i { color: var(--tui-dim); font-size: 11px; }
+.tui-card:is(:hover, :focus-visible) > :is(img, b) { border-color: var(--tui-hot); }
+.tui-card:is(:hover, :focus-visible) > span { color: var(--tui-hot); }
+/* what plays: a second line inside the cover's border, and its name marked */
+.tui-card[data-tui-now] > :is(img, b) { border-color: var(--tui-hot); outline: 1px solid var(--tui-hot); outline-offset: -4px; }
+.tui-card[data-tui-now] > span { color: var(--tui-hot); }
+.tui-card[data-tui-now] > span::before { content: "\\25B6\\00A0"; }
+.tui-card[data-tui-now="paused"] > span::before { content: "\\2016\\00A0"; }
+@container (height < 120px) {
+  .tui-card { width: 100cqh; }
+  .tui-card > :is(span, i) { display: none; }
+}
+
+/* the switch row (sys/switch), after the history keys: [hud] on or off, then one key per arrangement. Bracket keys like
+   the filter chips: the lit one in the hot colour. Cut from the right before it would reach the search field */
+.tui-switch { position: absolute; z-index: 2; left: 124px; top: 0; bottom: 0; display: flex; align-items: center; gap: 1ch;
+  max-width: calc(50% - 124px - 290px); overflow: hidden; white-space: nowrap; -webkit-app-region: no-drag; }
+.tui-switch button { flex: none; margin: 0; padding: 2px 0; border: 0; cursor: pointer; font: 12px/1.4 var(--tui-font); color: var(--tui-dim); }
+.tui-switch button[hidden] { display: none; }
+.tui-switch button::before { content: "["; color: var(--tui-line); }
+.tui-switch button::after { content: "]"; color: var(--tui-line); }
+.tui-switch button:hover { color: var(--tui-fg); }
+.tui-switch button[aria-pressed="true"], .tui-switch button[aria-pressed="true"]::before, .tui-switch button[aria-pressed="true"]::after { color: var(--tui-hot); }
+.tui-switch button[data-tui-key="hud"] { margin-right: 1ch; }
 
 /* ---- controls: keys and brackets instead of discs and pills ---- */
 [data-encore-id="buttonPrimary"] > span {

@@ -7,7 +7,7 @@ import type { t_breaker, t_handle } from "../breaker/index.ts";
 import type { t_dissolver } from "../dissolve/index.ts";
 import {
 	AREA, LEAVES, LAYOUT_DEFAULT, layout_valid, layout_prune, layout_staged,
-	layout_compile, layout_takeover, layout_grid_area,
+	layout_compile, layout_same, layout_takeover, layout_grid_area,
 } from "../../core/layout/index.ts";
 import type {
 	t_leaf, t_tree, t_box, t_track, t_sizes, t_compiled,
@@ -54,6 +54,7 @@ export type t_layout_world =
 	npv_changed: () => void;
 	applied: () => void;
 	sized: (el: t_layout_el) => void;
+	glide: (change: () => void) => void;
 };
 
 type t_layout_inputs = Pick<t_layout_world,
@@ -81,6 +82,7 @@ export type t_layout =
 	host_of: (leaf: t_leaf) => t_layout_el | null;
 	npv_takeover: () => t_layout_el | null;
 	check_npv: () => void;
+	mark_taken: () => void;
 	dispose: () => void;
 };
 
@@ -174,6 +176,21 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 			e.setAttribute("data-tui-overlay", kind);
 			overlays.add(e);
 		}
+	};
+
+	// a takeover that frames gave a pane's frame is up: the grid says so,
+	// for the sheet. (An attribute, not a :has() on the grid: with one the
+	// browser restyles the whole page at every hover under it)
+	const mark_taken = (): void =>
+	{
+		const g = world.grid();
+		if (!g)
+			return;
+		const is_taken = [...g.children].some((e) =>
+			e.hasAttribute("data-tui-overlay")
+			&& e.hasAttribute("data-tui-pane"));
+		if (g.hasAttribute("data-tui-taken") !== is_taken)
+			g.toggleAttribute("data-tui-taken", is_taken);
 	};
 
 	// the default places no overlay: Spotify's own areas do. (Not while the
@@ -278,6 +295,7 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 			tag_overlays(g);
 		else if (!view)
 			untag_overlays();
+		mark_taken();
 
 		/* 3. Spotify's takeovers, placed from the layout (not from its area
 		   names): the expanded view where core/layout puts it, the panes it
@@ -352,12 +370,21 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 	{
 		if (!layout_valid(next))
 			return;
-		tree = next;
-		if (is_default())
-			world.save("layout", null);
+		const change = (): void =>
+		{
+			tree = next;
+			if (is_default())
+				world.save("layout", null);
+			else
+				world.save("layout", JSON.stringify(next));
+			apply();
+		};
+		// the panes glide to another arrangement (decisions/003). Not under
+		// the expanded view: it is staged there, and dissolves
+		if (layout_same(tree, next) || npv_takeover())
+			change();
 		else
-			world.save("layout", JSON.stringify(next));
-		apply();
+			world.glide(breaker.guard("glide", change));
 	};
 
 	const save_sizes = (): void =>
@@ -399,6 +426,7 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 		unwatch();
 		for (const e of overlays)
 			e.removeAttribute("data-tui-overlay");
+		world.grid()?.removeAttribute("data-tui-taken");
 		for (const e of world.gone())
 			e.removeAttribute("data-tui-gone");
 		for (const e of oriented)
@@ -408,10 +436,12 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 		}
 		for (const name of SIZE_PROPS)
 			world.root.style.removeProperty(name);
+		world.root.removeAttribute("data-tui-glide");
 	};
 
 	return {
 		apply, soon, set_tree, save_sizes, host_of, npv_takeover, dispose,
+		mark_taken,
 		tree: () => tree,
 		sizes: () => sizes,
 		last_grid: () => grid_now,
@@ -461,9 +491,9 @@ const MOVED_CSS =
 	+ "none !important; }\n"
 	// the lyrics screen's own two labels, outside its clip
 	+ "[data-tui-overlay=\"main\"] { overflow-clip-margin: 6px !important; }\n"
-	+ "[data-tui-grid]:has(> [data-tui-overlay][data-tui-pane]) > "
+	+ "[data-tui-grid][data-tui-taken] > "
 	+ ":is(#global-nav-bar, [data-tui-pane]:not([data-tui-gone])),\n"
-	+ "[data-tui-grid]:has(> [data-tui-overlay][data-tui-pane]) "
+	+ "[data-tui-grid][data-tui-taken] "
 	+ ":is([data-testid=\"now-playing-bar\"], "
 	+ "[data-tui-overlay][data-tui-pane] > :first-child) { opacity: 1 "
 	+ "!important; visibility: visible !important; }\n";
@@ -561,6 +591,9 @@ export function layout_browser_world(owner_id: string,
 	const root: unknown = document.documentElement;
 	const keys = { layout: `${owner_id}:layout`, sizes: `${owner_id}:sizes`,
 		npv: `${owner_id}:npv` };
+	const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+	// the glides running: the mark on <html> stays until the last is over
+	let gliding = 0;
 
 	sheet.id = `${owner_id}-layout`;
 	document.head.appendChild(sheet);
@@ -602,6 +635,30 @@ export function layout_browser_world(owner_id: string,
 			sheet.textContent = text;
 		},
 		drop_css: () => sheet.remove(),
+		// a View Transition: the browser draws each named pane (the sheet
+		// names them under data-tui-glide) moving from its old box to its
+		// new one. `change` runs a frame later, once the old boxes are kept
+		glide: (change) =>
+		{
+			if (reduced.matches || !document.startViewTransition)
+			{
+				change();
+				return;
+			}
+			const done = (): void =>
+			{
+				gliding--;
+				if (!gliding)
+					document.documentElement.removeAttribute("data-tui-glide");
+			};
+			gliding++;
+			document.documentElement.setAttribute("data-tui-glide", "");
+			const move = document.startViewTransition(change);
+			// (a move another one overtakes is skipped: `ready` rejects,
+			// its change has still run)
+			move.ready.catch(() => undefined);
+			move.finished.then(done, done);
+		},
 		gone: () =>
 		{
 			const els: unknown =

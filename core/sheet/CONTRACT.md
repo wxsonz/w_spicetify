@@ -15,6 +15,8 @@ selector list). The CSS text itself.
 - `SHEET_ICONS`: rows of `[selector list, codepoint, size_px, extra css?]`.
 - `sheet_glyphs() -> {codepoint, size_px}[]`: every glyph the sheet draws, once each.
 - `sheet_glyph_key(codepoint, size_px) -> string`
+- `SHEET_TINTED`: a selector list: every element a rule draws the page tint
+  (`--tui-page-dark`) on.
 
 ## Uses
 `core/dither` (`dither_css`).
@@ -28,6 +30,10 @@ selector list). The CSS text itself.
 - **B5** A different shift changes exactly the `translate` of that glyph's rules.
 - **B6** `sheet_glyphs` names every glyph and size the sheet asks a shift for; a shift
   missing from `shifts` throws.
+- **B7** The rules that use `--tui-page-dark` are the ones the test names, each on
+  elements `SHEET_TINTED` selects: a new use fails until both are brought up to date.
+
+- **B8** The root grid's height and min-height are lengths, no percentage (decisions/008).
 
 ## Rules here
 - Pure: no DOM, canvas, storage or `devicePixelRatio`; the shell measures and passes in.
