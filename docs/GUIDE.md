@@ -76,6 +76,11 @@ follow: [AGENTS.md](../AGENTS.md), [decisions/](../decisions/).
     the player bar and the view's header no longer fade out when the mouse rests.
   - An axis with no pane that takes the rest gives it to one (the HUD if it owns a track, which then fills it, else
     the last track that sizes to content), so Spotify's banner / nav rows never soak up the spare room.
+    Lyrics in the view (its lyrics key, or the lyrics card's cinema and full-screen keys) are sized to it: Spotify
+    sets them for a view as tall as the window, and stops following the song when the next line starts outside
+    a zone it measures from the view's height. A line is at most 6 % of the view's height, and Spotify's own Sync
+    is pressed whenever the view gets a new size (opened, full screen, a border dragged). The panes under the view
+    have no borders to drag while it is up.
 - Keys inside the HUD (`1`–`4`, `n`, `f`, `?` …) work once you click into it.
 - Another server: `localStorage.setItem("tui-hud:url", "http://127.0.0.1:7788/?embed=1")` in DevTools.
 

@@ -162,6 +162,11 @@ body *:not(img):not(video) { backdrop-filter: none !important; }
 [data-tui-pane="3"][data-tui-orient="row"] aside[aria-label="Now playing view"] [data-overlayscrollbars-viewport] > div > :first-child { max-height: 100%; aspect-ratio: 1; width: auto !important; max-width: 100%; overflow: hidden; }
 [data-tui-pane="3"][data-tui-orient="row"] aside[aria-label="Now playing view"] [data-overlayscrollbars-viewport] > div > :nth-child(2) > * { break-inside: avoid; margin-bottom: 16px; }
 [data-tui-pane="3"][data-tui-orient="row"] aside[aria-label="Now playing view"] .os-scrollbar-vertical { display: none !important; }
+/* [3] grown (Spotify's expanded view, in whatever cell layout gives it): its lyric lines are set for a view that fills
+   the screen (64px), and Spotify follows the song only while the next line starts in a zone it measures from the
+   view's height. A line is at most 6% of that height (64px in a 1067px view), so one of up to four rows still lands
+   there. cqh: the view is the size container of its scroller; 1em: the size Spotify chose */
+[data-tui-grid] > :is([data-tui-overlay="npv"], [data-tui-area^="left-sidebar /"]) [data-overlayscrollbars-viewport] div[dir="auto"] { font-size: min(1em, 6cqh) !important; }
 /* [1] library as a row: the shelf runs sideways, its covers as tall as the strip. The list is virtualized on its
    vertical scroll, so it is not re-flowed: its scroller is turned a quarter and scaled by k = strip height / one row
    (JS sets --tui-shelf-k), each cover turned back. Spotify still scrolls it vertically and renders the right rows

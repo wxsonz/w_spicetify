@@ -22,6 +22,7 @@ import { hud_make, hud_browser_world, hud_url_checked }
 	from "./sys/hud/index.ts";
 import { frames_make, frames_browser_world } from "./sys/frames/index.ts";
 import { layout_make, layout_browser_world } from "./sys/layout/index.ts";
+import { lyrics_make, lyrics_browser_world } from "./sys/lyrics/index.ts";
 import type { t_layout_el } from "./sys/layout/index.ts";
 import { shelf_make, shelf_browser_world } from "./sys/shelf/index.ts";
 import { arrange_make, arrange_browser_world } from "./sys/arrange/index.ts";
@@ -111,6 +112,8 @@ async function tui_hud_start(): Promise<void>
 		scan.tag_grid();
 	};
 	dock();
+	// the expanded view's lyrics, kept on the line being sung
+	const lyrics = lyrics_make(breaker, lyrics_browser_world());
 	// the five panes in any arrangement
 	const layout = layout_make(breaker, layout_browser_world(OWNER_ID, {
 		grid: () =>
@@ -120,7 +123,11 @@ async function tui_hud_start(): Promise<void>
 		},
 		pane: hud_el as t_layout_el,
 		hud_up: hud.is_up,
-		npv_changed: () => frames.foot_soon(),
+		npv_changed: () =>
+		{
+			frames.foot_soon();
+			lyrics.follow(layout.npv_takeover());
+		},
 		applied: () =>
 		{
 			meters.place();
@@ -199,6 +206,7 @@ async function tui_hud_start(): Promise<void>
 		shelf.dispose();
 		layout.dispose();
 	};
+		lyrics.dispose();
 	window.__tuiHud =
 		{ show: hud.show, stats, dispose: () => dispose_all?.() };
 
