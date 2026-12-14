@@ -32,24 +32,22 @@ observer of `<html>`. On the page: `data-tui-overlay`, `data-tui-gone`, `data-tu
   - `host_of(leaf)`: the grid child that carries a pane, or `null`.
   - `npv_takeover()`: the expanded now-playing view's element while it is up.
   - `check_npv()`: lay out soon if the view came or went since the last layout.
-- `layout_browser_world(owner_id, inputs)`: the real world (`inputs`: what the wiring
-  gives it); adds `#<owner_id>-layout`.
+- `layout_browser_world(owner_id, inputs)`: the real world; adds `#<owner_id>-layout`.
 
 ## Uses
 - `core/layout`, `sys/breaker` (`guard`, `later`, `next_frame`, `runaway`), `sys/dissolve`
   (`play`), through their `index.ts`.
 
 ## Behaviours (one test each)
-- **B1** A saved tree that is not JSON or not a valid tree falls back to the default;
-  saved sizes that are not JSON read as none.
-- **B2** `set_tree` stores a valid tree, removes the storage for the default, and ignores
-  an invalid one.
+- **B1** A saved tree that is not JSON or not valid: the default; sizes not JSON: none.
+- **B2** `set_tree` stores a valid tree, unstores the default, ignores an invalid one.
 - **B3** `apply` does nothing until the grid is there and tagged `data-tui-grid`.
 - **B4** A pane whose host is gone (or the HUD while not up) is left out of the grid.
 - **B5** Each pane gets its orientation; the library narrower than 120 px is `mini`; the
   HUD is marked `data-tui-fill` when its row takes the rest.
 - **B6** With another layout than the default, Spotify's overlays are tagged (`main`,
-  `npv`, `all`) and the sheet places them; with the default, neither.
+  `npv`, `all`) and the sheet places them; with the default, neither. A takeover (`main`,
+  `npv`) is tagged even if frames gave it `data-tui-pane` first; any other such child is not.
 - **B14** Applying the default after another layout takes every `data-tui-overlay` off;
   with the expanded view up they stay until it closes (it is known by its tag).
 - **B7** While the expanded view is up the layout is staged, the panes it covers get

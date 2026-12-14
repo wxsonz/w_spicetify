@@ -237,6 +237,20 @@ test("B6 overlays are tagged only off the default", () =>
 	assert.ok(!r.main.hasAttribute("data-tui-overlay"));
 });
 
+test("B6 bug: a takeover framed before it was tagged is still placed", () =>
+{
+	const r = rig({ layout: JSON.stringify(STRIP) });
+	// frames found the view and the lyrics screen first
+	r.view.setAttribute("data-tui-pane", "3");
+	r.lyrics.setAttribute("data-tui-pane", "2");
+	r.toast.setAttribute("data-tui-pane", "5");
+	r.npv(true);
+	r.layout.apply();
+	assert.equal(r.view.getAttribute("data-tui-overlay"), "npv");
+	assert.equal(r.lyrics.getAttribute("data-tui-overlay"), "main");
+	assert.ok(!r.toast.hasAttribute("data-tui-overlay"), "a pane is none");
+});
+
 test("B7 the expanded view stages, hides what it covers, gives back", () =>
 {
 	const r = rig({ layout: JSON.stringify(STRIP) });

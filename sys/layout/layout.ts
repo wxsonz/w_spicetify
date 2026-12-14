@@ -151,8 +151,7 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 	{
 		for (const e of g.children)
 		{
-			if (e.hasAttribute("data-tui-overlay")
-				|| e.hasAttribute("data-tui-pane") || is_pane(e)
+			if (e.hasAttribute("data-tui-overlay") || is_pane(e)
 				|| Object.values(AREA).includes(world.grid_area(e)))
 				continue;
 			const area = world.grid_area(e);
@@ -168,6 +167,10 @@ export function layout_make(breaker: t_breaker, world: t_layout_world,
 				kind = "main";
 			else if (/^left-sidebar \//.test(area))
 				kind = "npv";
+			// a framed child is a pane, not an overlay; but a takeover gets
+			// a pane's frame too, and frames may have found it first
+			if (kind === "all" && e.hasAttribute("data-tui-pane"))
+				continue;
 			e.setAttribute("data-tui-overlay", kind);
 			overlays.add(e);
 		}
